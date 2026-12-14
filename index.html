@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f4f6fb">
+  <title>AlcoMatrix</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script>
+    /* Тема до первой отрисовки, чтобы фон не мигал. */
+    (function () {
+      var tg = window.Telegram && window.Telegram.WebApp;
+      var theme = "system";
+      try {
+        var saved = localStorage.getItem("alcomatrix-theme");
+        if (saved === "light" || saved === "dark" || saved === "system") theme = saved;
+      } catch (error) { theme = "system"; }
+      var systemDark = false;
+      try {
+        systemDark = tg && tg.colorScheme
+          ? tg.colorScheme === "dark"
+          : window.matchMedia("(prefers-color-scheme: dark)").matches;
+      } catch (error) {
+        systemDark = false;
+      }
+      var dark = theme === "dark" || (theme !== "light" && systemDark);
+      var root = document.documentElement;
+      if (tg && ((tg.initData && tg.initData.length) || (tg.platform && tg.platform !== "unknown"))) {
+        root.classList.add("in-telegram");
+      }
+      root.classList.add(dark ? "theme-dark" : "theme-light");
+      root.classList.add("look-standard");
+      var background = dark ? "#05060a" : "#f4f6fb";
+      var themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.setAttribute("content", background);
+      if (tg) {
+        try { tg.setHeaderColor(background); } catch (error) { /* старые клиенты */ }
+        try { tg.setBackgroundColor(background); } catch (error) { /* старые клиенты */ }
+        try { tg.setBottomBarColor(background); } catch (error) { /* старые клиенты */ }
+        try { if (typeof tg.expand === "function") tg.expand(); } catch (error) { /* без разворота */ }
+        try { if (typeof tg.ready === "function") tg.ready(); } catch (error) { /* без ready */ }
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div class="app">
+    <header class="hud">
+      <div class="hud-side hud-left">
+        <button type="button" class="stat stat-money" id="balanceButton" aria-haspopup="dialog" aria-controls="balanceModal">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path fill="currentColor" d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"></path>
+          </svg>
+          <span id="balance">0.00</span>
+        </button>
+        <time class="game-time" id="gameTime">--:--</time>
+      </div>
+
+      <div class="stat stat-hp">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M12 20.2s-6.8-4.3-9.2-8.4C1 8.6 2.1 5.2 5.4 4.4c1.9-.5 3.7.3 4.8 1.8L12 8.1l1.8-1.9c1.1-1.5 2.9-2.3 4.8-1.8 3.3.8 4.4 4.2 2.6 7.4-2.4 4.1-9.2 8.4-9.2 8.4z"></path>
+        </svg>
+        <span id="hp">100/100</span>
+      </div>
+
+      <div class="hud-side hud-right">
+        <div class="stat stat-energy">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path fill="currentColor" d="M13.1 1.8 4.2 13.2h6.2l-1.2 8.9 9.3-12.2h-6.4l1-8.1z"></path>
+          </svg>
+          <span id="energy">100/100</span>
+        </div>
+        <button type="button" class="phone" id="phoneButton" aria-label="Телефон">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path fill="currentColor" fill-rule="evenodd" d="M8 2.2h8A2.2 2.2 0 0 1 18.2 4.4v15.2A2.2 2.2 0 0 1 16 21.8H8a2.2 2.2 0 0 1-2.2-2.2V4.4A2.2 2.2 0 0 1 8 2.2zm.7 2.7a.7.7 0 0 0-.7.7v10.5c0 .4.3.7.7.7h6.6a.7.7 0 0 0 .7-.7V5.6a.7.7 0 0 0-.7-.7H8.7zm2.1 13.2a1.15 1.15 0 1 0 2.3 0 1.15 1.15 0 0 0-2.3 0z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <section class="screen screen-home" id="homeScreen">
+      <div class="figure">
+        <p class="nick" id="nick">Игрок</p>
+        <div class="sprite-wrap">
+          <div class="meter-col">
+            <svg class="bottle" viewBox="0 0 28 64" width="24" height="54" aria-hidden="true">
+              <rect class="bottle-cap" x="10.3" y="1.1" width="7.4" height="3.7" rx="0.8"></rect>
+              <path class="bottle-glass" d="M11.7 4.8h4.6V15.4c2.9.8 6.1 3.2 6.1 7.8v34.2c0 2.2-1.6 3.6-3.6 3.6H9.2c-2 0-3.6-1.4-3.6-3.6V23.2c0-4.6 3.2-7 6.1-7.8V4.8z"></path>
+              <path class="bottle-shine" d="M10.4 25.2c.5 7 .7 16 .3 26"></path>
+              <rect class="bottle-label" x="8.2" y="30.6" width="11.6" height="14.2" rx="0.7"></rect>
+            </svg>
+            <div class="meter" id="withdrawal" role="meter" aria-label="Ломка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0">
+              <div class="meter-fill" id="withdrawalFill"></div>
+            </div>
+          </div>
+          <img class="character" src="гг.PNG" alt="" width="864" height="1152" draggable="false">
+        </div>
+        <p class="place" id="place">Город</p>
+      </div>
+      </section>
+      <section class="screen screen-settings" id="settingsScreen" hidden>
+        <h1>Настройки</h1>
+        <div class="panel">
+          <p class="panel-label" id="themeLabel">Тема</p>
+          <div class="choice-row" id="themeChoices" role="group" aria-labelledby="themeLabel">
+            <button type="button" data-theme="system">Как в системе</button>
+            <button type="button" data-theme="light">Светлая</button>
+            <button type="button" data-theme="dark">Тёмная</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="dock" aria-label="Разделы">
+      <button type="button" data-page="tree">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M12 1.6 7.1 8h2.2L5.4 14h2.4L4.2 19.8h15.6l-3.6-5.8h2.4L14.7 8h2.2L12 1.6z"></path>
+          <path fill="currentColor" d="M10.7 19.8h2.6V22h-2.6z"></path>
+        </svg>
+        <span>Ёлочка</span>
+      </button>
+      <button type="button" data-page="map">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M9 4.2 3.6 6v13.2L9 17.4l6 1.8 5.4-1.8V4.2L15 6 9 4.2z"></path>
+          <path fill="none" stroke="currentColor" stroke-width="1.8" d="M9 4.2v13.2M15 6v13.2"></path>
+        </svg>
+        <span>Карта</span>
+      </button>
+      <button type="button" data-page="home" aria-current="page">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M12 3.2 3.4 10.6c-.3.2-.4.6-.2.9.2.2.5.3.8.3H5.4V20c0 .6.4 1 1 1h4.1v-5.2h3v5.2h4.1c.6 0 1-.4 1-1v-8.2h1.4c.3 0 .6-.1.8-.3.2-.3.1-.7-.2-.9L12 3.2z"></path>
+        </svg>
+        <span>Главная</span>
+      </button>
+      <button type="button" data-page="inventory">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" fill-rule="evenodd" d="M12 2.3 19.6 6.8v9.4L12 20.9 4.4 16.2V6.8L12 2.3zm0 1.7L6.2 7.2 12 10.6l5.8-3.4L12 4zm.85 7.2h-1.7v8.1h1.7V11.2z"></path>
+        </svg>
+        <span>Инвентарь</span>
+      </button>
+      <button type="button" data-page="settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" fill-rule="evenodd" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.49.49 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"></path>
+        </svg>
+        <span>Настройки</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="overlay" id="balanceModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="balanceTitle">
+      <div class="modal-head">
+        <h2 id="balanceTitle">Баланс</h2>
+        <button type="button" class="icon-btn" id="closeBalance" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+      <p class="full-balance"><span id="fullBalance">0.00</span><svg viewBox="6.15 2.7 10.5 18.6" aria-hidden="true"><path fill="currentColor" d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"></path></svg></p>
+      <button type="button" class="btn-primary" id="transferToggle">Перевести игроку</button>
+      <form class="transfer" id="transferForm" hidden>
+        <label>
+          Кому
+          <input name="to" type="text" maxlength="64" autocomplete="off" placeholder="Ник игрока" required>
+        </label>
+        <label>
+          Сумма
+          <input name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required>
+        </label>
+        <button type="submit" class="btn-primary">Перевести</button>
+        <p class="hint" id="transferStatus" role="status"></p>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

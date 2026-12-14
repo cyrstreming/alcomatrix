@@ -1,0 +1,8 @@
+name = "alcomatrix"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "alcomatrix"
+database_id = "d526c46a-02df-403d-90f1-508f9394a45c"
