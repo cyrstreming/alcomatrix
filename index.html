@@ -41,9 +41,22 @@
         try { tg.setHeaderColor(background); } catch (error) { /* старые клиенты */ }
         try { tg.setBackgroundColor(background); } catch (error) { /* старые клиенты */ }
         try { tg.setBottomBarColor(background); } catch (error) { /* старые клиенты */ }
-        try { if (typeof tg.expand === "function") tg.expand(); } catch (error) { /* без разворота */ }
-        try { if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes(); } catch (error) { /* старый клиент */ }
         try { if (typeof tg.ready === "function") tg.ready(); } catch (error) { /* без ready */ }
+        try { if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes(); } catch (error) { /* старый клиент */ }
+        var screenTries = 0;
+        function fillScreen() {
+          if (tg.isFullscreen || screenTries > 5) return;
+          screenTries += 1;
+          try { if (typeof tg.expand === "function") tg.expand(); } catch (error) { /* без разворота */ }
+          try { if (typeof tg.requestFullscreen === "function") tg.requestFullscreen(); } catch (error) { /* старый клиент */ }
+        }
+        fillScreen();
+        window.setTimeout(fillScreen, 80);
+        window.setTimeout(fillScreen, 400);
+        if (typeof tg.onEvent === "function") {
+          tg.onEvent("viewportChanged", fillScreen);
+          tg.onEvent("fullscreenFailed", function () { window.setTimeout(fillScreen, 120); });
+        }
       }
     })();
   </script>
