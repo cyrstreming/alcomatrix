@@ -231,7 +231,10 @@
     stage.classList.toggle("show-map", page === "map");
     app.classList.toggle("is-map", page === "map");
     if (!placeOverlay.hidden) closePlaceModal(true);
-    if (page === "map") window.requestAnimationFrame(function () { layoutMap(true); });
+    if (page === "map") {
+      holdTelegram();
+      window.requestAnimationFrame(function () { layoutMap(true); });
+    }
     var buttons = dock.querySelectorAll("[data-page]");
     for (var i = 0; i < buttons.length; i++) {
       if (buttons[i].dataset.page === page) buttons[i].setAttribute("aria-current", "page");
@@ -306,6 +309,9 @@
   mapScreen.addEventListener("pointerup", endMapDrag);
   mapScreen.addEventListener("pointercancel", endMapDrag);
   mapScreen.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+  mapScreen.addEventListener("touchmove", function (event) {
+    if (event.cancelable) event.preventDefault();
+  }, { passive: false });
 
   for (var mapIndex = 0; mapIndex < mapImages.length; mapIndex++) {
     mapImages[mapIndex].addEventListener("load", function () {
@@ -476,8 +482,8 @@
       ]
     },
     { name: "Северные холмы", x: 468, y: 212, w: 88, h: 40, places: [] },
-    { name: "Светломорская бухта", x: 69, y: 417, w: 178, h: 41, places: [] },
-    { name: "Порт и судоферри", x: 600, y: 744, w: 108, h: 40, places: [] },
+    { name: "Светломорская бухта", x: 69, y: 417, w: 178, h: 41, places: [], closed: true },
+    { name: "Порт и судоверфи", x: 600, y: 744, w: 108, h: 40, places: [] },
     { name: "Ботанический сад", x: 208, y: 948, w: 140, h: 48, places: [] },
     { name: "Мыс Светлый", x: 564, y: 1056, w: 84, h: 40, places: [] }
   ];
@@ -517,8 +523,13 @@
       for (var j = 0; j < spot.places.length; j++) icons += badge(spot.places[j][0]);
       btn.innerHTML = '<span class="spot-here">' + badge("person") + "</span>" +
         (icons ? '<span class="spot-icons">' + icons + "</span>" : "");
-      btn.addEventListener("pointerdown", function (event) { event.stopPropagation(); });
-      btn.addEventListener("click", function () { openPlace(districtByName(this.dataset.place)); });
+      if (spot.closed) {
+        btn.disabled = true;
+        btn.classList.add("is-closed");
+      } else {
+        btn.addEventListener("pointerdown", function (event) { event.stopPropagation(); });
+        btn.addEventListener("click", function () { openPlace(districtByName(this.dataset.place)); });
+      }
       mapMarkers.appendChild(btn);
     }
   }
@@ -531,7 +542,7 @@
   }
 
   function openPlace(spot) {
-    if (!spot || document.documentElement.classList.contains("needs-telegram")) return;
+    if (!spot || spot.closed || document.documentElement.classList.contains("needs-telegram")) return;
     chosenPlace = spot;
     placeToken += 1;
     placeTitle.textContent = spot.name;
@@ -666,6 +677,14 @@
   window.setInterval(renderClock, 1000);
   paintThemeButtons();
   applyTheme();
+
+  function holdTelegram() {
+    var swipeTg = window.Telegram && window.Telegram.WebApp;
+    if (!swipeTg || typeof swipeTg.disableVerticalSwipes !== "function") return;
+    try { swipeTg.disableVerticalSwipes(); } catch (error) { /* старый клиент */ }
+  }
+
+  holdTelegram();
 
   var tg = window.Telegram && window.Telegram.WebApp;
   if (tg && typeof tg.onEvent === "function") {

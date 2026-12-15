@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f4f6fb">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=9">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. */
@@ -42,6 +42,7 @@
         try { tg.setBackgroundColor(background); } catch (error) { /* старые клиенты */ }
         try { tg.setBottomBarColor(background); } catch (error) { /* старые клиенты */ }
         try { if (typeof tg.expand === "function") tg.expand(); } catch (error) { /* без разворота */ }
+        try { if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes(); } catch (error) { /* старый клиент */ }
         try { if (typeof tg.ready === "function") tg.ready(); } catch (error) { /* без ready */ }
       }
     })();
@@ -229,6 +230,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
