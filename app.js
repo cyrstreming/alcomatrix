@@ -61,6 +61,7 @@
   var mapW = 0;
   var mapH = 0;
   var mapDrag = null;
+  var mapMoved = false;
   var settingsScreen = document.querySelector("#settingsScreen");
   var dock = document.querySelector(".dock");
   var themeChoices = document.querySelector("#themeChoices");
@@ -287,21 +288,31 @@
 
   function endMapDrag(event) {
     if (!mapDrag || (event && mapDrag.id !== event.pointerId)) return;
+    var moved = mapDrag.moved;
     mapDrag = null;
     mapScreen.classList.remove("is-panning");
+    if (!moved) return;
+    mapMoved = true;
+    window.setTimeout(function () { mapMoved = false; }, 0);
   }
 
   mapScreen.addEventListener("pointerdown", function (event) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    mapDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, ox: mapX, oy: mapY };
+    mapDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, ox: mapX, oy: mapY, moved: false };
     try { mapScreen.setPointerCapture(event.pointerId); } catch (error) { /* жест без захвата */ }
-    mapScreen.classList.add("is-panning");
   });
 
   mapScreen.addEventListener("pointermove", function (event) {
     if (!mapDrag || mapDrag.id !== event.pointerId) return;
-    mapX = mapDrag.ox + event.clientX - mapDrag.x;
-    mapY = mapDrag.oy + event.clientY - mapDrag.y;
+    var dx = event.clientX - mapDrag.x;
+    var dy = event.clientY - mapDrag.y;
+    if (!mapDrag.moved) {
+      if (dx * dx + dy * dy < 64) return;
+      mapDrag.moved = true;
+      mapScreen.classList.add("is-panning");
+    }
+    mapX = mapDrag.ox + dx;
+    mapY = mapDrag.oy + dy;
     clampMap();
     paintMap();
   });
@@ -527,8 +538,13 @@
         btn.disabled = true;
         btn.classList.add("is-closed");
       } else {
-        btn.addEventListener("pointerdown", function (event) { event.stopPropagation(); });
-        btn.addEventListener("click", function () { openPlace(districtByName(this.dataset.place)); });
+        btn.addEventListener("click", function (event) {
+          if (mapMoved) {
+            event.preventDefault();
+            return;
+          }
+          openPlace(districtByName(this.dataset.place));
+        });
       }
       mapMarkers.appendChild(btn);
     }

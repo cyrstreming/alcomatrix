@@ -278,6 +278,7 @@ input:focus-visible {
   line-height: 0;
   overflow: visible;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .spot.is-closed { pointer-events: none; }
