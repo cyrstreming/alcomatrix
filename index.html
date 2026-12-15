@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f4f6fb">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=7">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. */
@@ -29,6 +29,9 @@
       if (tg && ((tg.initData && tg.initData.length) || (tg.platform && tg.platform !== "unknown"))) {
         root.classList.add("in-telegram");
       }
+      var host = location.hostname;
+      var localTest = host === "127.0.0.1" || host === "localhost" || host === "::1";
+      if (!(tg && tg.initData && tg.initData.length) && !localTest) root.classList.add("needs-telegram");
       root.classList.add(dark ? "theme-dark" : "theme-light");
       root.classList.add("look-standard");
       var background = dark ? "#05060a" : "#f4f6fb";
@@ -95,10 +98,18 @@
               <div class="meter-fill" id="withdrawalFill"></div>
             </div>
           </div>
-          <img class="character" src="гг.PNG" alt="" width="864" height="1152" draggable="false">
+          <img class="character" src="img/гг.PNG" alt="" width="864" height="1152" draggable="false">
+          <img class="face" id="face" src="img/1ЛИЦО.png" alt="" width="864" height="1152" draggable="false">
         </div>
-        <p class="place" id="place">Город</p>
+        <p class="place" id="place">Центральный район</p>
       </div>
+      </section>
+      <section class="screen screen-map" id="mapScreen" hidden>
+        <div class="map-plane">
+          <img class="city-map city-map-light" src="img/картасветл.jpeg" alt="Карта города Светломорск" draggable="false">
+          <img class="city-map city-map-dark" src="img/карта темн.jpeg" alt="Карта города Светломорск" draggable="false">
+          <div class="map-markers" id="mapMarkers"></div>
+        </div>
       </section>
       <section class="screen screen-settings" id="settingsScreen" hidden>
         <h1>Настройки</h1>
@@ -176,6 +187,48 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <div class="overlay" id="placeModal" hidden>
+    <div class="modal modal-place" role="dialog" aria-modal="true" aria-labelledby="placeTitle">
+      <div class="modal-head">
+        <h2 id="placeTitle">Район</h2>
+        <button type="button" class="icon-btn" id="closePlace" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="place-body">
+        <ul class="place-list" id="placeList"></ul>
+        <div class="place-side">
+          <p class="place-time-label">Время</p>
+          <p class="place-time" id="placeTime">--:--</p>
+          <div class="stat stat-money place-stat">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path fill="currentColor" d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"></path>
+            </svg>
+            <span id="placeBalance">0.00</span>
+          </div>
+          <div class="stat stat-energy place-stat">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path fill="currentColor" d="M13.1 1.8 4.2 13.2h6.2l-1.2 8.9 9.3-12.2h-6.4l1-8.1z"></path>
+            </svg>
+            <span id="placeEnergy">100/100</span>
+          </div>
+        </div>
+      </div>
+      <p class="hint" id="placeStatus" role="status"></p>
+      <button type="button" class="btn-go" id="goButton">Отправиться</button>
+      <button type="button" class="btn-taxi" id="taxiButton">Вызвать такси</button>
+    </div>
+  </div>
+
+  <div class="overlay overlay-gate" id="gateModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+      <h2 id="gateTitle">Нужен Telegram</h2>
+      <p class="gate-text">Игра открывается только из Telegram. Запустите бота и откройте приложение.</p>
+    </div>
+  </div>
+
+  <script src="app.js?v=10"></script>
 </body>
 </html>

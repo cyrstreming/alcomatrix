@@ -2,6 +2,11 @@
   /* Общие часы: точка отсчёта лежит в D1, клиент только показывает её.
      Одна игровая минута = 10 реальных секунд, пока сервер не скажет иначе. */
   var TIME_URL = "https://alcomatrix.schedulebsmc.workers.dev/time";
+  var PLAYER_URL = "https://alcomatrix.schedulebsmc.workers.dev/player";
+  var HOME_PLACE = "Центральный район";
+  var TEST_PLACE_KEY = "alcomatrix-tester-location";
+  var MAP_W = 756;
+  var MAP_H = 1344;
   var MINUTE_MS = 10 * 1000;
   var epochMs = null;
   var skewMs = 0;
@@ -13,7 +18,7 @@
     energy: 100,
     energyMax: 100,
     withdrawal: 0,
-    location: "Город"
+    location: HOME_PLACE
   };
 
   var balanceEl = document.querySelector("#balance");
@@ -31,8 +36,31 @@
   var transferToggle = document.querySelector("#transferToggle");
   var transferForm = document.querySelector("#transferForm");
   var transferStatus = document.querySelector("#transferStatus");
+  var app = document.querySelector(".app");
   var stage = document.querySelector(".stage");
   var homeScreen = document.querySelector("#homeScreen");
+  var mapScreen = document.querySelector("#mapScreen");
+  var mapPlane = document.querySelector(".map-plane");
+  var mapImages = mapPlane.querySelectorAll(".city-map");
+  var mapMarkers = document.querySelector("#mapMarkers");
+  var placeOverlay = document.querySelector("#placeModal");
+  var placeTitle = document.querySelector("#placeTitle");
+  var placeList = document.querySelector("#placeList");
+  var placeTimeEl = document.querySelector("#placeTime");
+  var placeBalanceEl = document.querySelector("#placeBalance");
+  var placeEnergyEl = document.querySelector("#placeEnergy");
+  var placeStatus = document.querySelector("#placeStatus");
+  var closePlace = document.querySelector("#closePlace");
+  var goButton = document.querySelector("#goButton");
+  var taxiButton = document.querySelector("#taxiButton");
+  var gateModal = document.querySelector("#gateModal");
+  var chosenPlace = null;
+  var placeToken = 0;
+  var mapX = 0;
+  var mapY = 0;
+  var mapW = 0;
+  var mapH = 0;
+  var mapDrag = null;
   var settingsScreen = document.querySelector("#settingsScreen");
   var dock = document.querySelector(".dock");
   var themeChoices = document.querySelector("#themeChoices");
@@ -84,6 +112,7 @@
     if (epochMs == null) {
       gameTimeEl.textContent = "--:--";
       gameTimeEl.dateTime = "";
+      placeTimeEl.textContent = "--:--";
       return;
     }
     var gameMinutes = Math.floor((Date.now() + skewMs - epochMs) / MINUTE_MS);
@@ -93,6 +122,7 @@
     var text = pad(hours) + ":" + pad(minutes);
     gameTimeEl.textContent = text;
     gameTimeEl.dateTime = text;
+    placeTimeEl.textContent = text;
   }
 
   function syncClock() {
@@ -119,15 +149,30 @@
     hpEl.textContent = state.hp + "/" + state.hpMax;
     energyEl.textContent = state.energy + "/" + state.energyMax;
     placeEl.textContent = state.location;
+    placeBalanceEl.textContent = formatCompact(state.money);
+    placeEnergyEl.textContent = state.energy + "/" + state.energyMax;
     var level = Math.max(0, Math.min(100, state.withdrawal));
     withdrawalFill.style.height = level + "%";
     withdrawalEl.setAttribute("aria-valuenow", String(Math.round(level)));
     withdrawalEl.setAttribute("aria-valuetext", String(Math.round(level)));
   }
 
-  function playerName() {
+  function telegramUser() {
     var tg = window.Telegram && window.Telegram.WebApp;
     var user = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+    if (!tg || !tg.initData || !user || !user.id) return null;
+    return user;
+  }
+
+  function localTester() {
+    if (telegramUser()) return false;
+    var host = location.hostname;
+    return host === "127.0.0.1" || host === "localhost" || host === "::1";
+  }
+
+  function playerName() {
+    if (localTester()) return "Смотритель";
+    var user = telegramUser();
     if (!user) return "Игрок";
     if (user.username) return user.username;
     var named = [user.first_name, user.last_name].filter(Boolean).join(" ");
@@ -172,7 +217,7 @@
   }
 
   function showPage(page) {
-    if (page !== "home" && page !== "settings") return;
+    if (page !== "home" && page !== "settings" && page !== "map") return;
     if (page !== "home" && !overlay.hidden) {
       overlay.classList.remove("is-shown");
       overlay.hidden = true;
@@ -180,13 +225,98 @@
       resetTransfer();
     }
     homeScreen.hidden = page !== "home";
+    mapScreen.hidden = page !== "map";
     settingsScreen.hidden = page !== "settings";
     stage.classList.toggle("show-settings", page === "settings");
+    stage.classList.toggle("show-map", page === "map");
+    app.classList.toggle("is-map", page === "map");
+    if (!placeOverlay.hidden) closePlaceModal(true);
+    if (page === "map") window.requestAnimationFrame(function () { layoutMap(true); });
     var buttons = dock.querySelectorAll("[data-page]");
     for (var i = 0; i < buttons.length; i++) {
       if (buttons[i].dataset.page === page) buttons[i].setAttribute("aria-current", "page");
       else buttons[i].removeAttribute("aria-current");
     }
+  }
+
+  /* Карта больше окна над меню: её двигают, а не ужимают в рамку. */
+  function mapSample() {
+    for (var i = 0; i < mapImages.length; i++) {
+      if (mapImages[i].naturalWidth) return mapImages[i];
+    }
+    return null;
+  }
+
+  function clampMap() {
+    var viewW = mapScreen.clientWidth;
+    var viewH = mapScreen.clientHeight;
+    if (mapW <= viewW) mapX = (viewW - mapW) / 2;
+    else mapX = Math.min(0, Math.max(viewW - mapW, mapX));
+    if (mapH <= viewH) mapY = (viewH - mapH) / 2;
+    else mapY = Math.min(0, Math.max(viewH - mapH, mapY));
+  }
+
+  function paintMap() {
+    mapPlane.style.transform = "translate3d(" + mapX + "px," + mapY + "px,0)";
+  }
+
+  function layoutMap(reset) {
+    if (mapScreen.hidden) return;
+    var sample = mapSample();
+    var viewW = mapScreen.clientWidth;
+    var viewH = mapScreen.clientHeight;
+    if (!sample || !viewW || !viewH) return;
+    var scale = Math.max(viewW / sample.naturalWidth, viewH / sample.naturalHeight, 1);
+    mapW = sample.naturalWidth * scale;
+    mapH = sample.naturalHeight * scale;
+    mapPlane.style.setProperty("--map-unit", (mapW / MAP_W) + "px");
+    for (var i = 0; i < mapImages.length; i++) {
+      mapImages[i].style.width = mapW + "px";
+      mapImages[i].style.height = mapH + "px";
+    }
+    if (reset) {
+      mapX = (viewW - mapW) / 2;
+      mapY = 0;
+    }
+    clampMap();
+    paintMap();
+  }
+
+  function endMapDrag(event) {
+    if (!mapDrag || (event && mapDrag.id !== event.pointerId)) return;
+    mapDrag = null;
+    mapScreen.classList.remove("is-panning");
+  }
+
+  mapScreen.addEventListener("pointerdown", function (event) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    mapDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, ox: mapX, oy: mapY };
+    try { mapScreen.setPointerCapture(event.pointerId); } catch (error) { /* жест без захвата */ }
+    mapScreen.classList.add("is-panning");
+  });
+
+  mapScreen.addEventListener("pointermove", function (event) {
+    if (!mapDrag || mapDrag.id !== event.pointerId) return;
+    mapX = mapDrag.ox + event.clientX - mapDrag.x;
+    mapY = mapDrag.oy + event.clientY - mapDrag.y;
+    clampMap();
+    paintMap();
+  });
+
+  mapScreen.addEventListener("pointerup", endMapDrag);
+  mapScreen.addEventListener("pointercancel", endMapDrag);
+  mapScreen.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+
+  for (var mapIndex = 0; mapIndex < mapImages.length; mapIndex++) {
+    mapImages[mapIndex].addEventListener("load", function () {
+      if (!mapScreen.hidden) layoutMap(mapW === 0);
+    });
+  }
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(function () {
+      if (!mapScreen.hidden) layoutMap(false);
+    }).observe(mapScreen);
   }
 
   function applyTheme() {
@@ -232,7 +362,7 @@
     window.setTimeout(function () {
       if (token !== closeToken) return;
       overlay.hidden = true;
-      document.body.classList.remove("modal-open");
+      if (placeOverlay.hidden) document.body.classList.remove("modal-open");
       resetTransfer();
       balanceButton.focus();
     }, 280);
@@ -244,7 +374,9 @@
     if (event.target === overlay) closeBalanceModal();
   });
   document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && !overlay.hidden) closeBalanceModal();
+    if (event.key !== "Escape") return;
+    if (!placeOverlay.hidden) closePlaceModal(false);
+    else if (!overlay.hidden) closeBalanceModal();
   });
 
   transferToggle.addEventListener("click", function () {
@@ -278,6 +410,254 @@
     var button = event.target.closest("[data-theme]");
     if (button) setThemeChoice(button.dataset.theme);
   });
+
+  var ICONS = {
+    coin: "монетка.png",
+    factory: "промышленность.png",
+    bottle: "водка.png",
+    bread: "хлеб.png",
+    shirt: "майка.png",
+    fist: "кулак.png",
+    chip: "покерная фишка.png",
+    ambulance: "скорая.png",
+    car: "машина.png",
+    dumbbell: "гантеля.png",
+    person: "вы здесь.png",
+    glass: "вино.png"
+  };
+
+  var DISTRICTS = [
+    {
+      name: "Старый город",
+      x: 92, y: 616, w: 72, h: 40,
+      places: [
+        ["coin", "Аукцион"],
+        ["factory", "Завод"],
+        ["glass", "Бар"],
+        ["bottle", "Алкогольный магазин"],
+        ["bread", "Продуктовый магазин"],
+        ["shirt", "Магазин одежды"]
+      ]
+    },
+    {
+      name: "Западные кварталы",
+      x: 56, y: 872, w: 96, h: 40,
+      places: [
+        ["fist", "Переулок кулаков"],
+        ["bread", "Продуктовый магазин"]
+      ]
+    },
+    {
+      name: "Южный район",
+      x: 204, y: 1164, w: 72, h: 40,
+      places: [
+        ["glass", "Бар"],
+        ["bread", "Продуктовый магазин"],
+        ["chip", "Казино"],
+        ["shirt", "Магазин одежды"]
+      ]
+    },
+    {
+      name: "Княжий остров",
+      x: 396, y: 744, w: 76, h: 40,
+      places: [["glass", "Бар"]]
+    },
+    {
+      name: "Центральный район",
+      x: 416, y: 552, w: 128, h: 40,
+      places: [
+        ["ambulance", "Больница"],
+        ["bottle", "Алкогольный магазин"],
+        ["bread", "Продуктовый магазин"],
+        ["shirt", "Магазин одежды"],
+        ["car", "Автосалон"],
+        ["glass", "Бар"],
+        ["dumbbell", "Зал"]
+      ]
+    },
+    { name: "Северные холмы", x: 468, y: 212, w: 88, h: 40, places: [] },
+    { name: "Светломорская бухта", x: 69, y: 417, w: 178, h: 41, places: [] },
+    { name: "Порт и судоферри", x: 600, y: 744, w: 108, h: 40, places: [] },
+    { name: "Ботанический сад", x: 208, y: 948, w: 140, h: 48, places: [] },
+    { name: "Мыс Светлый", x: 564, y: 1056, w: 84, h: 40, places: [] }
+  ];
+
+  function badge(kind) {
+    var icon = ICONS[kind];
+    if (icon.charAt(0) === "<") return '<span class="spot-ico">' + icon + "</span>";
+    return '<img class="spot-ico" src="' + encodeURI("img/" + icon) + '" alt="" draggable="false">';
+  }
+
+  function districtByName(name) {
+    for (var i = 0; i < DISTRICTS.length; i++) {
+      if (DISTRICTS[i].name === name) return DISTRICTS[i];
+    }
+    return null;
+  }
+
+  function placeAllowed(name) {
+    return !!districtByName(name);
+  }
+
+  function buildMarkers() {
+    var gutter = 34;
+    var pad = 4;
+    for (var i = 0; i < DISTRICTS.length; i++) {
+      var spot = DISTRICTS[i];
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "spot";
+      btn.dataset.place = spot.name;
+      btn.setAttribute("aria-label", spot.name);
+      btn.style.left = ((spot.x - gutter - pad) / MAP_W * 100) + "%";
+      btn.style.top = ((spot.y - pad) / MAP_H * 100) + "%";
+      btn.style.width = ((spot.w + gutter + pad * 2) / MAP_W * 100) + "%";
+      btn.style.height = ((spot.h + pad * 2) / MAP_H * 100) + "%";
+      var icons = "";
+      for (var j = 0; j < spot.places.length; j++) icons += badge(spot.places[j][0]);
+      btn.innerHTML = '<span class="spot-here">' + badge("person") + "</span>" +
+        (icons ? '<span class="spot-icons">' + icons + "</span>" : "");
+      btn.addEventListener("pointerdown", function (event) { event.stopPropagation(); });
+      btn.addEventListener("click", function () { openPlace(districtByName(this.dataset.place)); });
+      mapMarkers.appendChild(btn);
+    }
+  }
+
+  function markHere() {
+    var buttons = mapMarkers.querySelectorAll(".spot");
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle("is-here", buttons[i].dataset.place === state.location);
+    }
+  }
+
+  function openPlace(spot) {
+    if (!spot || document.documentElement.classList.contains("needs-telegram")) return;
+    chosenPlace = spot;
+    placeToken += 1;
+    placeTitle.textContent = spot.name;
+    placeStatus.textContent = "";
+    goButton.disabled = false;
+    var here = spot.name === state.location;
+    goButton.classList.toggle("is-idle", here);
+    taxiButton.classList.toggle("is-idle", here);
+    placeList.textContent = "";
+    for (var i = 0; i < spot.places.length; i++) {
+      var item = document.createElement("li");
+      item.innerHTML = badge(spot.places[i][0]);
+      var label = document.createElement("span");
+      label.textContent = spot.places[i][1];
+      item.appendChild(label);
+      placeList.appendChild(item);
+    }
+    render();
+    renderClock();
+    placeOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { placeOverlay.classList.add("is-shown"); });
+    closePlace.focus();
+  }
+
+  function closePlaceModal(immediate) {
+    var token = placeToken + 1;
+    placeToken = token;
+    placeOverlay.classList.remove("is-shown");
+    if (immediate) {
+      placeOverlay.hidden = true;
+      if (overlay.hidden) document.body.classList.remove("modal-open");
+      return;
+    }
+    window.setTimeout(function () {
+      if (token !== placeToken) return;
+      placeOverlay.hidden = true;
+      if (overlay.hidden) document.body.classList.remove("modal-open");
+    }, 280);
+  }
+
+  function readTestPlace() {
+    try {
+      var saved = localStorage.getItem(TEST_PLACE_KEY);
+      if (placeAllowed(saved)) return saved;
+    } catch (error) { /* хранилище недоступно */ }
+    return HOME_PLACE;
+  }
+
+  function savePlace(name) {
+    if (localTester()) {
+      try { localStorage.setItem(TEST_PLACE_KEY, name); } catch (error) { /* хранилище недоступно */ }
+      return Promise.resolve(true);
+    }
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (!telegramUser() || !tg) return Promise.resolve(false);
+    return fetch(PLAYER_URL, {
+      method: "POST",
+      cache: "no-store",
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-init-data": tg.initData
+      },
+      body: JSON.stringify({ location: name })
+    }).then(function (response) {
+      return response.ok;
+    }).catch(function () {
+      return false;
+    });
+  }
+
+  function loadPlayer() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg || !telegramUser()) return;
+    fetch(PLAYER_URL, {
+      cache: "no-store",
+      headers: { "x-telegram-init-data": tg.initData }
+    }).then(function (response) {
+      if (!response.ok) throw new Error("player");
+      return response.json();
+    }).then(function (data) {
+      if (!placeAllowed(data.location)) return;
+      state.location = data.location;
+      render();
+      markHere();
+    }).catch(function () {
+      window.setTimeout(loadPlayer, 5000);
+    });
+  }
+
+  function travel() {
+    if (!chosenPlace || chosenPlace.name === state.location || goButton.disabled) return;
+    var name = chosenPlace.name;
+    var token = placeToken;
+    goButton.disabled = true;
+    placeStatus.textContent = "";
+    savePlace(name).then(function (ok) {
+      if (token !== placeToken) return;
+      goButton.disabled = false;
+      if (!ok) {
+        placeStatus.textContent = "Не удалось отправиться.";
+        return;
+      }
+      state.location = name;
+      render();
+      markHere();
+      closePlaceModal(true);
+      showPage("home");
+    });
+  }
+
+  closePlace.addEventListener("click", function () { closePlaceModal(false); });
+  placeOverlay.addEventListener("click", function (event) {
+    if (event.target === placeOverlay) closePlaceModal(false);
+  });
+  goButton.addEventListener("click", travel);
+
+  buildMarkers();
+  if (localTester()) state.location = readTestPlace();
+  markHere();
+  if (document.documentElement.classList.contains("needs-telegram")) {
+    gateModal.hidden = false;
+    gateModal.classList.add("is-shown");
+  } else if (telegramUser()) {
+    loadPlayer();
+  }
 
   nickEl.textContent = playerName();
   render();
