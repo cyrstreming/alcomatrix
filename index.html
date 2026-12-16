@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f4f6fb">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=17">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. */
@@ -26,6 +26,7 @@
       }
       var dark = theme === "dark" || (theme !== "light" && systemDark);
       var root = document.documentElement;
+      root.classList.add("is-booting");
       if (tg && ((tg.initData && tg.initData.length) || (tg.platform && tg.platform !== "unknown"))) {
         root.classList.add("in-telegram");
       }
@@ -62,6 +63,12 @@
   </script>
 </head>
 <body>
+  <div class="boot" id="boot" role="status" aria-live="polite">
+    <div class="boot-card">
+      <span class="boot-spin" aria-hidden="true"></span>
+      <p>Загрузка</p>
+    </div>
+  </div>
   <div class="app">
     <header class="hud">
       <div class="hud-side hud-left">
@@ -280,6 +287,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

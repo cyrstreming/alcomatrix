@@ -167,20 +167,30 @@
   }
 
   function syncClock() {
-    fetch(TIME_URL, { cache: "no-store" }).then(function (response) {
-      if (!response.ok) throw new Error("time");
-      return response.json();
-    }).then(function (data) {
-      var epoch = Number(data.epochMs);
-      if (!Number.isFinite(epoch)) throw new Error("epoch");
-      epochMs = epoch;
-      if (Number.isFinite(Number(data.minuteMs)) && Number(data.minuteMs) > 0) {
-        MINUTE_MS = Number(data.minuteMs);
+    return new Promise(function (resolve) {
+      var done = false;
+      function attempt() {
+        fetch(TIME_URL, { cache: "no-store" }).then(function (response) {
+          if (!response.ok) throw new Error("time");
+          return response.json();
+        }).then(function (data) {
+          var epoch = Number(data.epochMs);
+          if (!Number.isFinite(epoch)) throw new Error("epoch");
+          epochMs = epoch;
+          if (Number.isFinite(Number(data.minuteMs)) && Number(data.minuteMs) > 0) {
+            MINUTE_MS = Number(data.minuteMs);
+          }
+          if (Number.isFinite(Number(data.nowMs))) skewMs = Number(data.nowMs) - Date.now();
+          renderClock();
+          if (!done) {
+            done = true;
+            resolve();
+          }
+        }).catch(function () {
+          window.setTimeout(attempt, 5000);
+        });
       }
-      if (Number.isFinite(Number(data.nowMs))) skewMs = Number(data.nowMs) - Date.now();
-      renderClock();
-    }).catch(function () {
-      window.setTimeout(syncClock, 5000);
+      attempt();
     });
   }
 
@@ -721,18 +731,31 @@
   }
 
   function loadPlayer() {
-    var tg = window.Telegram && window.Telegram.WebApp;
-    if (!tg || !telegramUser()) return;
-    fetch(PLAYER_URL, {
-      cache: "no-store",
-      headers: { "x-telegram-init-data": tg.initData }
-    }).then(function (response) {
-      if (!response.ok) throw new Error("player");
-      return response.json();
-    }).then(function (data) {
-      applyPlayer(data);
-    }).catch(function () {
-      window.setTimeout(loadPlayer, 5000);
+    return new Promise(function (resolve) {
+      var tg = window.Telegram && window.Telegram.WebApp;
+      if (!tg || !telegramUser()) {
+        resolve();
+        return;
+      }
+      var done = false;
+      function attempt() {
+        fetch(PLAYER_URL, {
+          cache: "no-store",
+          headers: { "x-telegram-init-data": tg.initData }
+        }).then(function (response) {
+          if (!response.ok) throw new Error("player");
+          return response.json();
+        }).then(function (data) {
+          applyPlayer(data);
+          if (!done) {
+            done = true;
+            resolve();
+          }
+        }).catch(function () {
+          window.setTimeout(attempt, 5000);
+        });
+      }
+      attempt();
     });
   }
 
@@ -889,17 +912,83 @@
   if (document.documentElement.classList.contains("needs-telegram")) {
     gateModal.hidden = false;
     gateModal.classList.add("is-shown");
-  } else if (telegramUser()) {
-    loadPlayer();
   }
 
   nickEl.textContent = playerName();
   render();
   renderClock();
-  syncClock();
+  boot();
   window.setInterval(renderClock, 1000);
   paintThemeButtons();
   applyTheme();
+
+  function preloadImages() {
+    var urls = ["img/гг.PNG", "img/1ЛИЦО.png", "img/картасветл.jpeg", "img/карта темн.jpeg"];
+    for (var key in ICONS) urls.push("img/" + ICONS[key]);
+    return Promise.all(urls.map(function (url) {
+      return new Promise(function (resolve) {
+        var img = new Image();
+        function finish() { resolve(); }
+        img.onload = function () {
+          if (typeof img.decode === "function") img.decode().then(finish, finish);
+          else finish();
+        };
+        img.onerror = finish;
+        img.src = encodeURI(url);
+      });
+    }));
+  }
+
+  function settleLayout() {
+    return new Promise(function (resolve) {
+      window.requestAnimationFrame(function () {
+        window.requestAnimationFrame(resolve);
+      });
+    });
+  }
+
+  function waitViewport() {
+    return new Promise(function (resolve) {
+      var viewTg = window.Telegram && window.Telegram.WebApp;
+      if (!viewTg || !document.documentElement.classList.contains("in-telegram") || typeof viewTg.onEvent !== "function") {
+        resolve();
+        return;
+      }
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        resolve();
+      }
+      viewTg.onEvent("viewportChanged", finish);
+      window.setTimeout(finish, 400);
+    });
+  }
+
+  function boot() {
+    var started = Date.now();
+    var bootEl = document.querySelector("#boot");
+    var jobs = [preloadImages(), syncClock()];
+    if (telegramUser()) jobs.push(loadPlayer());
+    if (document.fonts && document.fonts.ready) jobs.push(document.fonts.ready.catch(function () {}));
+    var ready = Promise.all(jobs);
+    var limit = new Promise(function (resolve) { window.setTimeout(resolve, 10000); });
+    Promise.race([ready, limit]).then(function () {
+      render();
+      renderClock();
+      renderVenues();
+      markHere();
+      return settleLayout();
+    }).then(waitViewport).then(settleLayout).then(function () {
+      var rest = 400 - (Date.now() - started);
+      if (rest > 0) return new Promise(function (resolve) { window.setTimeout(resolve, rest); });
+    }).then(function () {
+      document.documentElement.classList.remove("is-booting");
+      if (!bootEl) return;
+      bootEl.classList.add("is-done");
+      window.setTimeout(function () { bootEl.hidden = true; }, 280);
+    });
+  }
 
   function holdTelegram() {
     var swipeTg = window.Telegram && window.Telegram.WebApp;
