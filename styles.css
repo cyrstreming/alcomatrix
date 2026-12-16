@@ -102,7 +102,13 @@ body {
 
 button, input { font: inherit; color: inherit; }
 
-button { cursor: pointer; }
+button, a, input, label {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button { cursor: pointer; touch-action: manipulation; }
+
+button:focus:not(:focus-visible) { outline: none; }
 
 button:focus-visible,
 input:focus-visible {
@@ -341,10 +347,53 @@ html.theme-dark .city-map-light { display: none; }
 html.theme-dark .city-map-dark { display: block; }
 
 .screen-home {
+  position: relative;
   display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
   min-height: 0;
   max-height: 100%;
 }
+
+.venue-rail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 52px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: none;
+}
+
+.venue-btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 5px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  pointer-events: auto;
+}
+
+.venue-btn .spot-ico {
+  width: 32px;
+  height: 32px;
+}
+
+.venue-btn.is-here { border-color: var(--energy); }
+
+.venue-btn:active { transform: scale(0.98); }
 
 .screen-settings { width: 100%; }
 
@@ -432,6 +481,22 @@ html.theme-dark .city-map-dark { display: block; }
   font-size: 15px;
   font-weight: 650;
 }
+
+.here-venue {
+  display: block;
+  max-width: min(70vw, 260px);
+  margin: 8px auto 0;
+  padding: 7px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.here-venue:active { transform: scale(0.98); }
 
 .sprite-wrap {
   position: relative;
@@ -793,6 +858,47 @@ html.theme-dark .place-time { color: #fff; }
 
 .btn-go:disabled {
   opacity: 0.6;
+}
+
+#venueGo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#venueGo .go-cost,
+#venueGo .go-bolt { display: none; }
+
+#venueGo.show-cost .go-cost,
+#venueGo.show-cost .go-bolt { display: block; }
+
+#venueGo .go-cost {
+  color: #ff4d5c;
+  font-weight: 750;
+}
+
+#venueGo .go-bolt { color: #ffe14a; }
+
+.venue-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.venue-title .spot-ico {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+}
+
+.venue-desc {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.35;
 }
 
 .gate-text {

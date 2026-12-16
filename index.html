@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f4f6fb">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=16">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. */
@@ -116,7 +116,9 @@
           <img class="face" id="face" src="img/1ЛИЦО.png" alt="" width="864" height="1152" draggable="false">
         </div>
         <p class="place" id="place">Центральный район</p>
+        <button type="button" class="here-venue" id="hereVenue" hidden></button>
       </div>
+      <div class="venue-rail" id="venueRail" aria-label="Места"></div>
       </section>
       <section class="screen screen-map" id="mapScreen" hidden>
         <div class="map-plane">
@@ -236,6 +238,41 @@
     </div>
   </div>
 
+  <div class="overlay" id="venueModal" hidden>
+    <div class="modal modal-place" role="dialog" aria-modal="true" aria-labelledby="venueTitle">
+      <div class="modal-head">
+        <div class="venue-title">
+          <span id="venueIcon"></span>
+          <h2 id="venueTitle">Место</h2>
+        </div>
+        <button type="button" class="icon-btn" id="closeVenue" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="place-body">
+        <p class="venue-desc" id="venueDesc"></p>
+        <div class="place-side">
+          <div class="stat stat-energy place-stat">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path fill="currentColor" d="M13.1 1.8 4.2 13.2h6.2l-1.2 8.9 9.3-12.2h-6.4l1-8.1z"></path>
+            </svg>
+            <span id="venueEnergy">100/100</span>
+          </div>
+        </div>
+      </div>
+      <p class="hint" id="venueStatus" role="status"></p>
+      <button type="button" class="btn-go" id="venueGo">
+        <span class="go-label">Отправиться</span>
+        <span class="go-cost">-3</span>
+        <svg class="go-bolt" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="currentColor" d="M13.1 1.8 4.2 13.2h6.2l-1.2 8.9 9.3-12.2h-6.4l1-8.1z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
   <div class="overlay overlay-gate" id="gateModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
       <h2 id="gateTitle">Нужен Telegram</h2>
@@ -243,6 +280,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>

@@ -5,9 +5,12 @@
   var PLAYER_URL = "https://alcomatrix.schedulebsmc.workers.dev/player";
   var HOME_PLACE = "Центральный район";
   var TEST_PLACE_KEY = "alcomatrix-tester-location";
+  var TEST_STATE_KEY = "alcomatrix-tester-state";
   var MAP_W = 756;
   var MAP_H = 1344;
   var MINUTE_MS = 10 * 1000;
+  var MOVE_COST = 3;
+  var REGEN_MINUTES = 6;
   var epochMs = null;
   var skewMs = 0;
 
@@ -17,8 +20,11 @@
     hpMax: 100,
     energy: 100,
     energyMax: 100,
+    energyAt: Date.now(),
+    regenMinutes: REGEN_MINUTES,
     withdrawal: 0,
-    location: HOME_PLACE
+    location: HOME_PLACE,
+    spot: ""
   };
 
   var balanceEl = document.querySelector("#balance");
@@ -27,6 +33,16 @@
   var energyEl = document.querySelector("#energy");
   var nickEl = document.querySelector("#nick");
   var placeEl = document.querySelector("#place");
+  var hereVenue = document.querySelector("#hereVenue");
+  var venueRail = document.querySelector("#venueRail");
+  var venueOverlay = document.querySelector("#venueModal");
+  var venueTitle = document.querySelector("#venueTitle");
+  var venueIcon = document.querySelector("#venueIcon");
+  var venueDesc = document.querySelector("#venueDesc");
+  var venueEnergyEl = document.querySelector("#venueEnergy");
+  var venueStatus = document.querySelector("#venueStatus");
+  var closeVenue = document.querySelector("#closeVenue");
+  var venueGo = document.querySelector("#venueGo");
   var gameTimeEl = document.querySelector("#gameTime");
   var withdrawalEl = document.querySelector("#withdrawal");
   var withdrawalFill = document.querySelector("#withdrawalFill");
@@ -55,7 +71,9 @@
   var taxiButton = document.querySelector("#taxiButton");
   var gateModal = document.querySelector("#gateModal");
   var chosenPlace = null;
+  var chosenVenue = null;
   var placeToken = 0;
+  var venueToken = 0;
   var mapX = 0;
   var mapY = 0;
   var mapW = 0;
@@ -110,6 +128,7 @@
   }
 
   function renderClock() {
+    renderEnergy();
     if (epochMs == null) {
       gameTimeEl.textContent = "--:--";
       gameTimeEl.dateTime = "";
@@ -124,6 +143,27 @@
     gameTimeEl.textContent = text;
     gameTimeEl.dateTime = text;
     placeTimeEl.textContent = text;
+  }
+
+  function nowMs() {
+    return Date.now() + skewMs;
+  }
+
+  /* Энергия копится от отметки energyAt: 1 единица за 6 игровых минут, даже если вкладка закрыта. */
+  function settledPower() {
+    var step = MINUTE_MS * (state.regenMinutes || REGEN_MINUTES);
+    var gained = Math.floor((nowMs() - state.energyAt) / step);
+    if (!Number.isFinite(gained) || gained < 0) gained = 0;
+    var energy = Math.min(state.energyMax, state.energy + gained);
+    var energyAt = energy >= state.energyMax ? nowMs() : state.energyAt + gained * step;
+    return { energy: energy, energyAt: energyAt };
+  }
+
+  function renderEnergy() {
+    var text = settledPower().energy + "/" + state.energyMax;
+    energyEl.textContent = text;
+    placeEnergyEl.textContent = text;
+    venueEnergyEl.textContent = text;
   }
 
   function syncClock() {
@@ -148,10 +188,9 @@
     balanceEl.textContent = formatCompact(state.money);
     fullBalanceEl.textContent = formatFull(state.money);
     hpEl.textContent = state.hp + "/" + state.hpMax;
-    energyEl.textContent = state.energy + "/" + state.energyMax;
+    renderEnergy();
     placeEl.textContent = state.location;
     placeBalanceEl.textContent = formatCompact(state.money);
-    placeEnergyEl.textContent = state.energy + "/" + state.energyMax;
     var level = Math.max(0, Math.min(100, state.withdrawal));
     withdrawalFill.style.height = level + "%";
     withdrawalEl.setAttribute("aria-valuenow", String(Math.round(level)));
@@ -232,6 +271,7 @@
     stage.classList.toggle("show-map", page === "map");
     app.classList.toggle("is-map", page === "map");
     if (!placeOverlay.hidden) closePlaceModal(true);
+    if (!venueOverlay.hidden) closeVenueModal(true);
     if (page === "map") {
       holdTelegram();
       window.requestAnimationFrame(function () { layoutMap(true); });
@@ -299,7 +339,6 @@
   mapScreen.addEventListener("pointerdown", function (event) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     mapDrag = { id: event.pointerId, x: event.clientX, y: event.clientY, ox: mapX, oy: mapY, moved: false };
-    try { mapScreen.setPointerCapture(event.pointerId); } catch (error) { /* жест без захвата */ }
   });
 
   mapScreen.addEventListener("pointermove", function (event) {
@@ -310,6 +349,7 @@
       if (dx * dx + dy * dy < 64) return;
       mapDrag.moved = true;
       mapScreen.classList.add("is-panning");
+      try { mapScreen.setPointerCapture(event.pointerId); } catch (error) { /* жест без захвата */ }
     }
     mapX = mapDrag.ox + dx;
     mapY = mapDrag.oy + dy;
@@ -590,31 +630,79 @@
     placeOverlay.classList.remove("is-shown");
     if (immediate) {
       placeOverlay.hidden = true;
-      if (overlay.hidden) document.body.classList.remove("modal-open");
+      if (overlay.hidden && venueOverlay.hidden) document.body.classList.remove("modal-open");
       return;
     }
     window.setTimeout(function () {
       if (token !== placeToken) return;
       placeOverlay.hidden = true;
-      if (overlay.hidden) document.body.classList.remove("modal-open");
+      if (overlay.hidden && venueOverlay.hidden) document.body.classList.remove("modal-open");
     }, 280);
   }
 
-  function readTestPlace() {
-    try {
-      var saved = localStorage.getItem(TEST_PLACE_KEY);
-      if (placeAllowed(saved)) return saved;
-    } catch (error) { /* хранилище недоступно */ }
-    return HOME_PLACE;
+  function venueEntry(districtName, venueName) {
+    var district = districtByName(districtName);
+    if (!district) return null;
+    for (var i = 0; i < district.places.length; i++) {
+      if (district.places[i][1] === venueName) return district.places[i];
+    }
+    return null;
   }
 
-  function savePlace(name) {
-    if (localTester()) {
-      try { localStorage.setItem(TEST_PLACE_KEY, name); } catch (error) { /* хранилище недоступно */ }
-      return Promise.resolve(true);
+  function knownSpot(districtName, venueName) {
+    return !!venueEntry(districtName, venueName);
+  }
+
+  function readTestState() {
+    var saved = { location: HOME_PLACE, spot: "", energy: 100, energyAt: Date.now() };
+    try {
+      var oldPlace = localStorage.getItem(TEST_PLACE_KEY);
+      if (placeAllowed(oldPlace)) saved.location = oldPlace;
+      var raw = localStorage.getItem(TEST_STATE_KEY);
+      if (raw) {
+        var data = JSON.parse(raw);
+        if (placeAllowed(data.location)) saved.location = data.location;
+        if (knownSpot(saved.location, data.spot)) saved.spot = data.spot;
+        if (Number.isFinite(Number(data.energy))) saved.energy = Number(data.energy);
+        if (Number.isFinite(Number(data.energyAt))) saved.energyAt = Number(data.energyAt);
+      }
+    } catch (error) { /* хранилище недоступно */ }
+    return saved;
+  }
+
+  function saveTestState() {
+    var power = settledPower();
+    state.energy = power.energy;
+    state.energyAt = power.energyAt;
+    try {
+      localStorage.setItem(TEST_PLACE_KEY, state.location);
+      localStorage.setItem(TEST_STATE_KEY, JSON.stringify({
+        location: state.location,
+        spot: state.spot,
+        energy: state.energy,
+        energyAt: state.energyAt
+      }));
+    } catch (error) { /* хранилище недоступно */ }
+  }
+
+  function applyPlayer(data) {
+    if (!data || !placeAllowed(data.location)) return;
+    state.location = data.location;
+    state.spot = knownSpot(data.location, data.spot) ? data.spot : "";
+    if (Number.isFinite(Number(data.energy))) state.energy = Number(data.energy);
+    if (Number.isFinite(Number(data.energyMax)) && Number(data.energyMax) > 0) state.energyMax = Number(data.energyMax);
+    if (Number.isFinite(Number(data.energyAt))) state.energyAt = Number(data.energyAt);
+    if (Number.isFinite(Number(data.regenMinutes)) && Number(data.regenMinutes) > 0) {
+      state.regenMinutes = Number(data.regenMinutes);
     }
+    render();
+    renderVenues();
+    markHere();
+  }
+
+  function postPlayer(body) {
     var tg = window.Telegram && window.Telegram.WebApp;
-    if (!telegramUser() || !tg) return Promise.resolve(false);
+    if (!telegramUser() || !tg) return Promise.resolve({ ok: false, error: "auth" });
     return fetch(PLAYER_URL, {
       method: "POST",
       cache: "no-store",
@@ -622,11 +710,13 @@
         "content-type": "application/json",
         "x-telegram-init-data": tg.initData
       },
-      body: JSON.stringify({ location: name })
+      body: JSON.stringify(body)
     }).then(function (response) {
-      return response.ok;
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        return { ok: response.ok, data: data, error: data && data.error };
+      });
     }).catch(function () {
-      return false;
+      return { ok: false, error: "network" };
     });
   }
 
@@ -640,13 +730,68 @@
       if (!response.ok) throw new Error("player");
       return response.json();
     }).then(function (data) {
-      if (!placeAllowed(data.location)) return;
-      state.location = data.location;
-      render();
-      markHere();
+      applyPlayer(data);
     }).catch(function () {
       window.setTimeout(loadPlayer, 5000);
     });
+  }
+
+  function renderVenues() {
+    var district = districtByName(state.location);
+    var places = district && district.places ? district.places : [];
+    if (!knownSpot(state.location, state.spot)) state.spot = "";
+    venueRail.textContent = "";
+    for (var i = 0; i < places.length; i++) {
+      var entry = places[i];
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "venue-btn";
+      btn.dataset.venue = entry[1];
+      btn.setAttribute("aria-label", entry[1]);
+      if (entry[1] === state.spot) btn.classList.add("is-here");
+      btn.innerHTML = badge(entry[0]);
+      btn.addEventListener("click", function () { openVenue(this.dataset.venue); });
+      venueRail.appendChild(btn);
+    }
+    hereVenue.hidden = !state.spot;
+    hereVenue.textContent = state.spot || "";
+  }
+
+  function openVenue(name) {
+    var entry = venueEntry(state.location, name);
+    if (!entry || document.documentElement.classList.contains("needs-telegram")) return;
+    chosenVenue = entry;
+    venueToken += 1;
+    venueTitle.textContent = entry[1];
+    venueIcon.innerHTML = badge(entry[0]);
+    venueDesc.textContent = "";
+    venueStatus.textContent = "";
+    renderEnergy();
+    var here = entry[1] === state.spot;
+    var ready = entry[2] === true;
+    venueGo.classList.toggle("is-idle", !ready || here);
+    venueGo.classList.toggle("show-cost", !here);
+    venueGo.disabled = false;
+    venueOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { venueOverlay.classList.add("is-shown"); });
+    closeVenue.focus();
+  }
+
+  function closeVenueModal(immediate) {
+    var token = venueToken + 1;
+    venueToken = token;
+    venueOverlay.classList.remove("is-shown");
+    if (immediate) {
+      venueOverlay.hidden = true;
+      if (overlay.hidden && placeOverlay.hidden) document.body.classList.remove("modal-open");
+      return;
+    }
+    window.setTimeout(function () {
+      if (token !== venueToken) return;
+      venueOverlay.hidden = true;
+      if (overlay.hidden && placeOverlay.hidden) document.body.classList.remove("modal-open");
+    }, 280);
   }
 
   function travel() {
@@ -655,7 +800,7 @@
     var token = placeToken;
     goButton.disabled = true;
     placeStatus.textContent = "";
-    savePlace(name).then(function (ok) {
+    var finish = function (ok) {
       if (token !== placeToken) return;
       goButton.disabled = false;
       if (!ok) {
@@ -663,10 +808,59 @@
         return;
       }
       state.location = name;
+      state.spot = "";
       render();
+      renderVenues();
       markHere();
       closePlaceModal(true);
       showPage("home");
+    };
+    if (localTester()) {
+      state.location = name;
+      state.spot = "";
+      saveTestState();
+      finish(true);
+      return;
+    }
+    postPlayer({ location: name }).then(function (result) {
+      if (result.ok) applyPlayer(result.data);
+      finish(result.ok);
+    });
+  }
+
+  function moveToVenue() {
+    if (!chosenVenue || venueGo.classList.contains("is-idle") || venueGo.disabled) return;
+    var power = settledPower();
+    if (power.energy < MOVE_COST) {
+      venueStatus.textContent = "Не хватает энергии.";
+      return;
+    }
+    var name = chosenVenue[1];
+    var token = venueToken;
+    venueGo.disabled = true;
+    venueStatus.textContent = "";
+    var finish = function (ok, error) {
+      if (token !== venueToken) return;
+      venueGo.disabled = false;
+      if (!ok) {
+        venueStatus.textContent = error === "energy" ? "Не хватает энергии." : "Не удалось отправиться.";
+        return;
+      }
+      closeVenueModal(true);
+    };
+    if (localTester()) {
+      state.energy = power.energy - MOVE_COST;
+      state.energyAt = power.energyAt;
+      state.spot = name;
+      saveTestState();
+      render();
+      renderVenues();
+      finish(true);
+      return;
+    }
+    postPlayer({ spot: name }).then(function (result) {
+      if (result.ok) applyPlayer(result.data);
+      finish(result.ok, result.error);
     });
   }
 
@@ -675,10 +869,23 @@
     if (event.target === placeOverlay) closePlaceModal(false);
   });
   goButton.addEventListener("click", travel);
+  closeVenue.addEventListener("click", function () { closeVenueModal(false); });
+  venueOverlay.addEventListener("click", function (event) {
+    if (event.target === venueOverlay) closeVenueModal(false);
+  });
+  venueGo.addEventListener("click", moveToVenue);
+  hereVenue.addEventListener("click", function () { openVenue(state.spot); });
 
   buildMarkers();
-  if (localTester()) state.location = readTestPlace();
+  if (localTester()) {
+    var tester = readTestState();
+    state.location = tester.location;
+    state.spot = tester.spot;
+    state.energy = tester.energy;
+    state.energyAt = tester.energyAt;
+  }
   markHere();
+  renderVenues();
   if (document.documentElement.classList.contains("needs-telegram")) {
     gateModal.hidden = false;
     gateModal.classList.add("is-shown");
