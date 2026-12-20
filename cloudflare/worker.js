@@ -16,10 +16,13 @@ const AUTH_MAX_AGE = 7 * 24 * 60 * 60;
 const ENERGY_MAX = 100;
 const ENERGY_REGEN_MINUTES = 6;
 const MOVE_COST = 3;
+const FACTORY_PAY = 250;
+const FACTORY_ENERGY = 10;
+const HOUR_MS = 60 * MINUTE_MS;
 const VENUES = {
   "Старый город": [
     ["Аукцион", false],
-    ["Завод", false],
+    ["Завод", true],
     ["Бар", false],
     ["Алкогольный магазин", false],
     ["Продуктовый магазин", false],
@@ -161,16 +164,58 @@ function settleEnergy(energy, energyAt, now) {
   };
 }
 
-function playerView(user, location, spot, power) {
+function workState(row, now) {
+  var hours = Number(row && row.work_hours) || 0;
+  var started = Number(row && row.work_started) || 0;
+  if (hours < 1 || hours > 8 || started <= 0) return null;
+  var endAt = started + hours * HOUR_MS;
+  var until = Math.min(now, endAt);
+  var workedMin = Math.floor(Math.max(0, until - started) / MINUTE_MS);
+  if (workedMin > hours * 60) workedMin = hours * 60;
+  return {
+    hours: hours,
+    started: started,
+    endAt: endAt,
+    workedMin: workedMin,
+    spent: Math.min(hours * FACTORY_ENERGY, Math.floor(workedMin / ENERGY_REGEN_MINUTES)),
+    earned: Math.floor(workedMin / 60) * FACTORY_PAY,
+    done: now >= endAt
+  };
+}
+
+/* Пока смена идёт, энергия только тратится. Когда время вышло, смена закрывается сама и оплата начисляется. */
+function settlePlayer(row, now) {
+  var money = Number(row && row.money);
+  if (!Number.isFinite(money) || money < 0) money = 0;
+  var startEnergy = Number(row && row.energy);
+  if (!Number.isFinite(startEnergy)) startEnergy = ENERGY_MAX;
+  startEnergy = Math.max(0, Math.min(ENERGY_MAX, startEnergy));
+  var work = workState(row, now);
+  if (!work) {
+    return { power: settleEnergy(startEnergy, row && row.energy_at, now), work: null, money: money, workEnergy: 0, finished: false };
+  }
+  var energy = Math.max(0, startEnergy - work.spent);
+  if (!work.done) {
+    return { power: { energy: energy, energyAt: work.started }, work: work, money: money, workEnergy: startEnergy, finished: false };
+  }
+  return { power: settleEnergy(energy, work.endAt, now), work: null, money: money + work.earned, workEnergy: 0, finished: true };
+}
+
+function playerView(user, location, spot, settled) {
+  var work = settled.work;
   return {
     telegramId: user.id,
     displayName: user.name,
     location: location,
     spot: spot || "",
-    energy: power.energy,
+    energy: settled.power.energy,
     energyMax: ENERGY_MAX,
-    energyAt: power.energyAt,
-    regenMinutes: ENERGY_REGEN_MINUTES
+    energyAt: settled.power.energyAt,
+    regenMinutes: ENERGY_REGEN_MINUTES,
+    moneyCents: settled.money,
+    workHours: work ? work.hours : 0,
+    workStarted: work ? work.started : 0,
+    workEnergy: work ? settled.workEnergy : 0
   };
 }
 
@@ -182,14 +227,16 @@ async function ensurePlayer(env, user, now) {
 
 async function readRow(env, user) {
   return env.DB.prepare(
-    "SELECT display_name, location, spot, energy, energy_at FROM players WHERE telegram_id = ?"
+    "SELECT display_name, location, spot, energy, energy_at, money, work_hours, work_started FROM players WHERE telegram_id = ?"
   ).bind(user.id).first();
 }
 
-async function writePlayer(env, user, location, spot, power, now) {
+async function writePlayer(env, user, location, spot, settled, now, workHours, workStarted, storedEnergy) {
+  var energy = storedEnergy == null ? settled.power.energy : storedEnergy;
+  var energyAt = storedEnergy == null ? settled.power.energyAt : (workStarted || now);
   await env.DB.prepare(
-    "UPDATE players SET display_name = ?, location = ?, spot = ?, energy = ?, energy_at = ?, updated_at = ? WHERE telegram_id = ?"
-  ).bind(user.name, location, spot || "", power.energy, power.energyAt, now, user.id).run();
+    "UPDATE players SET display_name = ?, location = ?, spot = ?, energy = ?, energy_at = ?, money = ?, work_hours = ?, work_started = ?, updated_at = ? WHERE telegram_id = ?"
+  ).bind(user.name, location, spot || "", energy, energyAt, settled.money, workHours || 0, workStarted || 0, now, user.id).run();
 }
 
 async function loadPlayer(env, user) {
@@ -198,10 +245,20 @@ async function loadPlayer(env, user) {
   var row = await readRow(env, user);
   var location = row && PLACES.indexOf(row.location) >= 0 ? row.location : HOME_PLACE;
   var spot = row && venueInfo(location, row.spot) ? row.spot : "";
-  var power = settleEnergy(row && row.energy, row && row.energy_at, now);
-  var same = row && row.display_name === user.name && row.location === location && (row.spot || "") === spot && Number(row.energy) === power.energy && Number(row.energy_at) === power.energyAt;
-  if (!same) await writePlayer(env, user, location, spot, power, now);
-  return playerView(user, location, spot, power);
+  var settled = settlePlayer(row, now);
+  var working = !!(settled.work);
+  var same = row && row.display_name === user.name && row.location === location && (row.spot || "") === spot && Number(row.money) === settled.money && (working || (Number(row.energy) === settled.power.energy && Number(row.energy_at) === settled.power.energyAt));
+  if (!same) {
+    if (working) await writePlayer(env, user, location, spot, settled, now, settled.work.hours, settled.work.started, Number(row.energy));
+    else await writePlayer(env, user, location, spot, settled, now, 0, 0);
+  }
+  return playerView(user, location, spot, settled);
+}
+
+async function settleOpenShift(env, user, row, location, spot, now) {
+  var settled = settlePlayer(row, now);
+  if (settled.finished) await writePlayer(env, user, location, spot, settled, now, 0, 0);
+  return settled;
 }
 
 async function saveLocation(env, user, location) {
@@ -209,9 +266,10 @@ async function saveLocation(env, user, location) {
   var now = Date.now();
   await ensurePlayer(env, user, now);
   var row = await readRow(env, user);
-  var power = settleEnergy(row && row.energy, row && row.energy_at, now);
-  await writePlayer(env, user, location, "", power, now);
-  return playerView(user, location, "", power);
+  var settled = await settleOpenShift(env, user, row, row && PLACES.indexOf(row.location) >= 0 ? row.location : HOME_PLACE, row && row.spot ? row.spot : "", now);
+  if (settled.work) return { error: "work" };
+  await writePlayer(env, user, location, "", settled, now, 0, 0);
+  return playerView(user, location, "", settled);
 }
 
 async function saveSpot(env, user, spot) {
@@ -222,11 +280,79 @@ async function saveSpot(env, user, spot) {
   var info = venueInfo(location, spot);
   if (!info || (row && row.spot === spot)) return { error: "location" };
   if (!info[1]) return { error: "closed" };
-  var power = settleEnergy(row && row.energy, row && row.energy_at, now);
-  if (power.energy < MOVE_COST) return { error: "energy" };
-  power = { energy: power.energy - MOVE_COST, energyAt: power.energyAt };
-  await writePlayer(env, user, location, spot, power, now);
-  return playerView(user, location, spot, power);
+  var settled = await settleOpenShift(env, user, row, location, row && row.spot ? row.spot : "", now);
+  if (settled.work) return { error: "work" };
+  if (settled.power.energy < MOVE_COST) return { error: "energy" };
+  settled.power = { energy: settled.power.energy - MOVE_COST, energyAt: settled.power.energyAt };
+  await writePlayer(env, user, location, spot, settled, now, 0, 0);
+  return playerView(user, location, spot, settled);
+}
+
+async function startWork(env, user, hours) {
+  hours = Number(hours);
+  if (!Number.isInteger(hours) || hours < 1 || hours > 8) return { error: "hours" };
+  var now = Date.now();
+  await ensurePlayer(env, user, now);
+  var row = await readRow(env, user);
+  var location = row && PLACES.indexOf(row.location) >= 0 ? row.location : HOME_PLACE;
+  var spot = row && venueInfo(location, row.spot) ? row.spot : "";
+  if (location !== "Старый город" || spot !== "Завод") return { error: "location" };
+  var settled = await settleOpenShift(env, user, row, location, spot, now);
+  if (settled.work) return { error: "work" };
+  if (settled.power.energy < hours * FACTORY_ENERGY) return { error: "energy" };
+  settled.power = { energy: settled.power.energy, energyAt: now };
+  await writePlayer(env, user, location, spot, settled, now, hours, now, settled.power.energy);
+  settled.work = workState({ work_hours: hours, work_started: now }, now);
+  settled.workEnergy = settled.power.energy;
+  return playerView(user, location, spot, settled);
+}
+
+async function transferMoney(env, user, nick, amountCents) {
+  nick = String(nick || "").trim();
+  amountCents = Number(amountCents);
+  if (!nick || nick.length > 64) return { error: "nick" };
+  if (!Number.isInteger(amountCents) || amountCents <= 0) return { error: "amount" };
+  await loadPlayer(env, user);
+  var found = await env.DB.prepare(
+    "SELECT telegram_id FROM players WHERE display_name = ? COLLATE NOCASE"
+  ).bind(nick).all();
+  var rows = found && found.results ? found.results : [];
+  if (!rows.length) return { error: "missing" };
+  if (rows.length > 1) return { error: "ambiguous" };
+  var targetId = Number(rows[0].telegram_id);
+  if (targetId === user.id) return { error: "self" };
+  var now = Date.now();
+  var debit = await env.DB.prepare(
+    "UPDATE players SET money = money - ?, updated_at = ? WHERE telegram_id = ? AND money >= ?"
+  ).bind(amountCents, now, user.id, amountCents).run();
+  if (!debit || !debit.meta || debit.meta.changes !== 1) return { error: "funds" };
+  var credit = await env.DB.prepare(
+    "UPDATE players SET money = money + ?, updated_at = ? WHERE telegram_id = ?"
+  ).bind(amountCents, now, targetId).run();
+  if (!credit || !credit.meta || credit.meta.changes !== 1) {
+    await env.DB.prepare(
+      "UPDATE players SET money = money + ?, updated_at = ? WHERE telegram_id = ?"
+    ).bind(amountCents, now, user.id).run();
+    return { error: "missing" };
+  }
+  return loadPlayer(env, user);
+}
+
+async function finishWork(env, user) {
+  var now = Date.now();
+  await ensurePlayer(env, user, now);
+  var row = await readRow(env, user);
+  var location = row && PLACES.indexOf(row.location) >= 0 ? row.location : HOME_PLACE;
+  var spot = row && venueInfo(location, row.spot) ? row.spot : "";
+  var settled = await settleOpenShift(env, user, row, location, spot, now);
+  if (settled.finished) return playerView(user, location, spot, settled);
+  if (!settled.work) return { error: "work" };
+  settled.money += settled.work.earned;
+  settled.power = { energy: settled.power.energy, energyAt: now };
+  await writePlayer(env, user, location, spot, settled, now, 0, 0);
+  settled.work = null;
+  settled.workEnergy = 0;
+  return playerView(user, location, spot, settled);
 }
 
 export default {
@@ -249,13 +375,28 @@ export default {
       if (request.method === "GET") return json(await loadPlayer(env, user));
       var body;
       try { body = await request.json(); } catch (error) { body = {}; }
+      if (body && body.transfer) {
+        var transferred = await transferMoney(env, user, body.transfer, body.amountCents);
+        if (!transferred || transferred.error) return json({ error: (transferred && transferred.error) || "transfer" }, 400);
+        return json(transferred);
+      }
+      if (body && body.work === "start") {
+        var started = await startWork(env, user, body.hours);
+        if (!started || started.error) return json({ error: (started && started.error) || "work" }, 400);
+        return json(started);
+      }
+      if (body && body.work === "finish") {
+        var finished = await finishWork(env, user);
+        if (!finished || finished.error) return json({ error: (finished && finished.error) || "work" }, 400);
+        return json(finished);
+      }
       if (body && body.spot) {
         var moved = await saveSpot(env, user, body.spot);
         if (!moved || moved.error) return json({ error: (moved && moved.error) || "location" }, 400);
         return json(moved);
       }
       var saved = await saveLocation(env, user, body && body.location);
-      if (!saved) return json({ error: "location" }, 400);
+      if (!saved || saved.error) return json({ error: (saved && saved.error) || "location" }, 400);
       return json(saved);
     }
     return json({ error: "not-found" }, 404);

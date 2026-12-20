@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f4f6fb">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css?v=17">
+  <link rel="stylesheet" href="styles.css?v=27">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. */
@@ -105,9 +105,10 @@
 
     <main class="stage">
       <section class="screen screen-home" id="homeScreen">
+      <p class="work-status" id="workStatus" hidden></p>
       <div class="figure">
-        <p class="nick" id="nick">Игрок</p>
         <div class="sprite-wrap">
+        <p class="nick" id="nick">Игрок</p>
           <div class="meter-col">
             <svg class="bottle" viewBox="0 0 28 64" width="24" height="54" aria-hidden="true">
               <rect class="bottle-cap" x="10.3" y="1.1" width="7.4" height="3.7" rx="0.8"></rect>
@@ -280,6 +281,87 @@
     </div>
   </div>
 
+  <div class="overlay" id="factoryModal" hidden>
+    <div class="modal modal-place" role="dialog" aria-modal="true" aria-labelledby="factoryTitle">
+      <div class="modal-head">
+        <h2 id="factoryTitle">Завод</h2>
+        <button type="button" class="icon-btn" id="closeFactory" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+      <div id="factoryIdle">
+        <p class="factory-duration-label">Длительность смены</p>
+        <div class="hour-pick" id="hourPick">
+          <button type="button" id="hourMinus" aria-label="Меньше">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M14.5 6 8.5 12l6 6"></path>
+            </svg>
+          </button>
+          <p id="hourValue">1 час</p>
+          <button type="button" id="hourPlus" aria-label="Больше">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M9.5 6 15.5 12l-6 6"></path>
+            </svg>
+          </button>
+        </div>
+        <p class="factory-note">Имеется в виду игровое время.</p>
+        <div class="factory-meta">
+          <div>
+            <p>Уровень: 1</p>
+            <p>Оплата: 2.5$/ч</p>
+          </div>
+          <button type="button" class="info-btn" aria-label="Информация">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.7"></circle>
+              <path fill="currentColor" d="M11.2 10.4h1.6V17h-1.6zm0-3.4h1.6v1.7h-1.6z"></path>
+            </svg>
+          </button>
+        </div>
+        <div class="factory-sum">
+          <span class="factory-total">Итого за смену:</span>
+          <span id="factoryTotal">+2.5$</span><span class="factory-comma">,</span>
+          <span class="factory-cost"><span id="factoryEnergyCost">-10</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M13.1 1.8 4.2 13.2h6.2l-1.2 8.9 9.3-12.2h-6.4l1-8.1z"></path></svg></span>
+        </div>
+        <button type="button" class="btn-go" id="factoryStart">Начать работу</button>
+      </div>
+      <div id="factoryWork" hidden>
+        <p class="factory-working">Вы работаете</p>
+        <p class="factory-progress" id="factoryProgressText"></p>
+        <div class="work-bar" aria-hidden="true"><div class="work-bar-fill" id="factoryBar"></div></div>
+        <div class="factory-meta">
+          <div>
+            <p>Уровень: 1</p>
+            <p>Оплата: 2.5$/ч</p>
+          </div>
+          <button type="button" class="info-btn" aria-label="Информация">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.7"></circle>
+              <path fill="currentColor" d="M11.2 10.4h1.6V17h-1.6zm0-3.4h1.6v1.7h-1.6z"></path>
+            </svg>
+          </button>
+        </div>
+        <p class="factory-total" id="factoryEarned">Можно забрать: 0$</p>
+        <button type="button" class="btn-stop" id="factoryStop">Закончить работу</button>
+      </div>
+      <p class="hint" id="factoryStatus" role="status"></p>
+    </div>
+  </div>
+
+  <div class="overlay" id="energyModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="energyTitle">
+      <div class="modal-head">
+        <h2 id="energyTitle">Не хватает энергии</h2>
+        <button type="button" class="icon-btn" id="closeEnergy" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="overlay overlay-gate" id="gateModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
       <h2 id="gateTitle">Нужен Telegram</h2>
@@ -287,6 +369,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=28"></script>
 </body>
 </html>

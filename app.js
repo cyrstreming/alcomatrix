@@ -24,7 +24,10 @@
     regenMinutes: REGEN_MINUTES,
     withdrawal: 0,
     location: HOME_PLACE,
-    spot: ""
+    spot: "",
+    workHours: 0,
+    workStarted: 0,
+    workEnergy: 0
   };
 
   var balanceEl = document.querySelector("#balance");
@@ -32,6 +35,7 @@
   var hpEl = document.querySelector("#hp");
   var energyEl = document.querySelector("#energy");
   var nickEl = document.querySelector("#nick");
+  var workStatus = document.querySelector("#workStatus");
   var placeEl = document.querySelector("#place");
   var hereVenue = document.querySelector("#hereVenue");
   var venueRail = document.querySelector("#venueRail");
@@ -69,6 +73,26 @@
   var closePlace = document.querySelector("#closePlace");
   var goButton = document.querySelector("#goButton");
   var taxiButton = document.querySelector("#taxiButton");
+  var factoryOverlay = document.querySelector("#factoryModal");
+  var factoryIdle = document.querySelector("#factoryIdle");
+  var factoryWork = document.querySelector("#factoryWork");
+  var hourValue = document.querySelector("#hourValue");
+  var hourMinus = document.querySelector("#hourMinus");
+  var hourPlus = document.querySelector("#hourPlus");
+  var factoryTotal = document.querySelector("#factoryTotal");
+  var factoryEnergyCost = document.querySelector("#factoryEnergyCost");
+  var factoryStart = document.querySelector("#factoryStart");
+  var factoryStop = document.querySelector("#factoryStop");
+  var factoryProgressText = document.querySelector("#factoryProgressText");
+  var factoryBar = document.querySelector("#factoryBar");
+  var factoryEarned = document.querySelector("#factoryEarned");
+  var factoryStatus = document.querySelector("#factoryStatus");
+  var closeFactory = document.querySelector("#closeFactory");
+  var energyOverlay = document.querySelector("#energyModal");
+  var closeEnergy = document.querySelector("#closeEnergy");
+  var factoryHours = 1;
+  var factoryToken = 0;
+  var shiftClosing = false;
   var gateModal = document.querySelector("#gateModal");
   var chosenPlace = null;
   var chosenVenue = null;
@@ -129,6 +153,7 @@
 
   function renderClock() {
     renderEnergy();
+    renderWork();
     if (epochMs == null) {
       gameTimeEl.textContent = "--:--";
       gameTimeEl.dateTime = "";
@@ -150,12 +175,41 @@
   }
 
   /* Энергия копится от отметки energyAt: 1 единица за 6 игровых минут, даже если вкладка закрыта. */
+  function workProgress(now) {
+    if (!state.workHours || !state.workStarted) return null;
+    var planned = state.workHours * 60 * MINUTE_MS;
+    var endAt = state.workStarted + planned;
+    var until = Math.min(now, endAt);
+    var workedMin = Math.floor(Math.max(0, until - state.workStarted) / MINUTE_MS);
+    if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
+    return {
+      hours: state.workHours,
+      workedMin: workedMin,
+      ratio: planned ? Math.min(1, Math.max(0, until - state.workStarted) / planned) : 0,
+      spent: Math.min(state.workHours * 10, Math.floor(workedMin / (state.regenMinutes || REGEN_MINUTES))),
+      earnedCents: Math.floor(workedMin / 60) * 250,
+      done: now >= endAt,
+      endAt: endAt
+    };
+  }
+
   function settledPower() {
+    var now = nowMs();
+    var work = workProgress(now);
     var step = MINUTE_MS * (state.regenMinutes || REGEN_MINUTES);
-    var gained = Math.floor((nowMs() - state.energyAt) / step);
+    if (work && !work.done) {
+      return { energy: Math.max(0, state.workEnergy - work.spent), energyAt: state.workStarted };
+    }
+    var base = state.energy;
+    var at = state.energyAt;
+    if (work && work.done) {
+      base = Math.max(0, state.workEnergy - state.workHours * 10);
+      at = work.endAt;
+    }
+    var gained = Math.floor((now - at) / step);
     if (!Number.isFinite(gained) || gained < 0) gained = 0;
-    var energy = Math.min(state.energyMax, state.energy + gained);
-    var energyAt = energy >= state.energyMax ? nowMs() : state.energyAt + gained * step;
+    var energy = Math.min(state.energyMax, base + gained);
+    var energyAt = energy >= state.energyMax ? now : at + gained * step;
     return { energy: energy, energyAt: energyAt };
   }
 
@@ -282,6 +336,8 @@
     app.classList.toggle("is-map", page === "map");
     if (!placeOverlay.hidden) closePlaceModal(true);
     if (!venueOverlay.hidden) closeVenueModal(true);
+    if (!factoryOverlay.hidden) closeFactoryModal(true);
+    if (!energyOverlay.hidden) closeEnergyModal();
     if (page === "map") {
       holdTelegram();
       window.requestAnimationFrame(function () { layoutMap(true); });
@@ -395,6 +451,7 @@
     var background = dark ? "#05060a" : "#f4f6fb";
     var themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) themeMeta.content = background;
+    paintIcons();
     var tg = window.Telegram && window.Telegram.WebApp;
     if (!tg) return;
     try { tg.setHeaderColor(background); } catch (error) { /* старые клиенты */ }
@@ -429,7 +486,7 @@
     window.setTimeout(function () {
       if (token !== closeToken) return;
       overlay.hidden = true;
-      if (placeOverlay.hidden) document.body.classList.remove("modal-open");
+      if (placeOverlay.hidden && factoryOverlay.hidden && energyOverlay.hidden) document.body.classList.remove("modal-open");
       resetTransfer();
       balanceButton.focus();
     }, 280);
@@ -464,7 +521,24 @@
       transferStatus.textContent = "Введите сумму.";
       return;
     }
-    transferStatus.textContent = "Пока некому перевести.";
+    var button = transferForm.querySelector("button[type='submit']");
+    button.disabled = true;
+    transferStatus.textContent = "";
+    postPlayer({ transfer: who, amountCents: Math.round(Number(amount) * 100) }).then(function (result) {
+      button.disabled = false;
+      if (!result.ok) {
+        var message = "Не удалось перевести.";
+        if (result.error === "missing") message = "Игрок не найден.";
+        else if (result.error === "ambiguous") message = "Этот ник носят несколько игроков.";
+        else if (result.error === "self") message = "Нельзя перевести себе.";
+        else if (result.error === "funds") message = "Не хватает денег.";
+        transferStatus.textContent = message;
+        return;
+      }
+      applyPlayer(result.data);
+      transferForm.reset();
+      transferStatus.textContent = "Переведено.";
+    });
   });
 
   dock.addEventListener("click", function (event) {
@@ -493,13 +567,42 @@
     glass: "вино.png"
   };
 
+  var ICONS_LIGHT = {
+    coin: "монетка бел.png",
+    factory: "промышленность бел.png",
+    bottle: "водка бел.png",
+    bread: "хлеб бел.png",
+    shirt: "майка бел.png",
+    fist: "кулак бел.png",
+    chip: "покерная фишка бел.png",
+    ambulance: "скорая бел.png",
+    car: "машина бел.png",
+    dumbbell: "гантеля бел.png",
+    glass: "вино бел.png"
+  };
+
+  function iconFile(kind) {
+    if (!themeIsDark() && ICONS_LIGHT[kind]) return ICONS_LIGHT[kind];
+    return ICONS[kind];
+  }
+
+  function paintIcons() {
+    var nodes = document.querySelectorAll("img.spot-ico[data-icon]");
+    for (var i = 0; i < nodes.length; i++) {
+      var file = iconFile(nodes[i].getAttribute("data-icon"));
+      if (!file) continue;
+      var next = encodeURI("img/" + file);
+      if (nodes[i].src.indexOf(encodeURI(file)) === -1) nodes[i].src = next;
+    }
+  }
+
   var DISTRICTS = [
     {
       name: "Старый город",
       x: 92, y: 616, w: 72, h: 40,
       places: [
         ["coin", "Аукцион"],
-        ["factory", "Завод"],
+        ["factory", "Завод", true],
         ["glass", "Бар"],
         ["bottle", "Алкогольный магазин"],
         ["bread", "Продуктовый магазин"],
@@ -550,9 +653,10 @@
   ];
 
   function badge(kind) {
-    var icon = ICONS[kind];
+    var icon = iconFile(kind);
+    if (!icon) return "";
     if (icon.charAt(0) === "<") return '<span class="spot-ico">' + icon + "</span>";
-    return '<img class="spot-ico" src="' + encodeURI("img/" + icon) + '" alt="" draggable="false">';
+    return '<img class="spot-ico" src="' + encodeURI("img/" + icon) + '" alt="" draggable="false" data-icon="' + kind + '">';
   }
 
   function districtByName(name) {
@@ -640,13 +744,13 @@
     placeOverlay.classList.remove("is-shown");
     if (immediate) {
       placeOverlay.hidden = true;
-      if (overlay.hidden && venueOverlay.hidden) document.body.classList.remove("modal-open");
+      if (overlay.hidden && venueOverlay.hidden && factoryOverlay.hidden && energyOverlay.hidden) document.body.classList.remove("modal-open");
       return;
     }
     window.setTimeout(function () {
       if (token !== placeToken) return;
       placeOverlay.hidden = true;
-      if (overlay.hidden && venueOverlay.hidden) document.body.classList.remove("modal-open");
+      if (overlay.hidden && venueOverlay.hidden && factoryOverlay.hidden && energyOverlay.hidden) document.body.classList.remove("modal-open");
     }, 280);
   }
 
@@ -664,7 +768,7 @@
   }
 
   function readTestState() {
-    var saved = { location: HOME_PLACE, spot: "", energy: 100, energyAt: Date.now() };
+    var saved = { location: HOME_PLACE, spot: "", energy: 100, energyAt: Date.now(), money: 0, workHours: 0, workStarted: 0, workEnergy: 0 };
     try {
       var oldPlace = localStorage.getItem(TEST_PLACE_KEY);
       if (placeAllowed(oldPlace)) saved.location = oldPlace;
@@ -675,6 +779,10 @@
         if (knownSpot(saved.location, data.spot)) saved.spot = data.spot;
         if (Number.isFinite(Number(data.energy))) saved.energy = Number(data.energy);
         if (Number.isFinite(Number(data.energyAt))) saved.energyAt = Number(data.energyAt);
+        if (Number.isFinite(Number(data.money))) saved.money = Number(data.money);
+        if (Number.isInteger(Number(data.workHours)) && Number(data.workHours) >= 1 && Number(data.workHours) <= 8) saved.workHours = Number(data.workHours);
+        if (Number.isFinite(Number(data.workStarted))) saved.workStarted = Number(data.workStarted);
+        if (Number.isFinite(Number(data.workEnergy))) saved.workEnergy = Number(data.workEnergy);
       }
     } catch (error) { /* хранилище недоступно */ }
     return saved;
@@ -682,15 +790,21 @@
 
   function saveTestState() {
     var power = settledPower();
-    state.energy = power.energy;
-    state.energyAt = power.energyAt;
+    if (!state.workHours) {
+      state.energy = power.energy;
+      state.energyAt = power.energyAt;
+    }
     try {
       localStorage.setItem(TEST_PLACE_KEY, state.location);
       localStorage.setItem(TEST_STATE_KEY, JSON.stringify({
         location: state.location,
         spot: state.spot,
-        energy: state.energy,
-        energyAt: state.energyAt
+        energy: state.workHours ? state.workEnergy : state.energy,
+        energyAt: state.workHours ? state.workStarted : state.energyAt,
+        money: state.money,
+        workHours: state.workHours,
+        workStarted: state.workStarted,
+        workEnergy: state.workEnergy
       }));
     } catch (error) { /* хранилище недоступно */ }
   }
@@ -705,7 +819,13 @@
     if (Number.isFinite(Number(data.regenMinutes)) && Number(data.regenMinutes) > 0) {
       state.regenMinutes = Number(data.regenMinutes);
     }
+    if (Number.isFinite(Number(data.moneyCents))) state.money = Number(data.moneyCents) / 100;
+    state.workHours = Number(data.workHours) >= 1 && Number(data.workHours) <= 8 ? Number(data.workHours) : 0;
+    state.workStarted = state.workHours ? Number(data.workStarted) || 0 : 0;
+    state.workEnergy = state.workHours ? Number(data.workEnergy) || 0 : 0;
+    if (state.workHours) state.energy = state.workEnergy;
     render();
+    renderWork();
     renderVenues();
     markHere();
   }
@@ -773,7 +893,10 @@
       btn.setAttribute("aria-label", entry[1]);
       if (entry[1] === state.spot) btn.classList.add("is-here");
       btn.innerHTML = badge(entry[0]);
-      btn.addEventListener("click", function () { openVenue(this.dataset.venue); });
+      btn.addEventListener("click", function () {
+        if (this.dataset.venue === "Завод" && state.spot === "Завод") openFactory();
+        else openVenue(this.dataset.venue);
+      });
       venueRail.appendChild(btn);
     }
     hereVenue.hidden = !state.spot;
@@ -807,27 +930,31 @@
     venueOverlay.classList.remove("is-shown");
     if (immediate) {
       venueOverlay.hidden = true;
-      if (overlay.hidden && placeOverlay.hidden) document.body.classList.remove("modal-open");
+      if (overlay.hidden && placeOverlay.hidden && factoryOverlay.hidden && energyOverlay.hidden) document.body.classList.remove("modal-open");
       return;
     }
     window.setTimeout(function () {
       if (token !== venueToken) return;
       venueOverlay.hidden = true;
-      if (overlay.hidden && placeOverlay.hidden) document.body.classList.remove("modal-open");
+      if (overlay.hidden && placeOverlay.hidden && factoryOverlay.hidden && energyOverlay.hidden) document.body.classList.remove("modal-open");
     }, 280);
   }
 
   function travel() {
     if (!chosenPlace || chosenPlace.name === state.location || goButton.disabled) return;
+    if (state.workHours) {
+      placeStatus.textContent = "Сейчас вы на работе.";
+      return;
+    }
     var name = chosenPlace.name;
     var token = placeToken;
     goButton.disabled = true;
     placeStatus.textContent = "";
-    var finish = function (ok) {
+    var finish = function (ok, resultError) {
       if (token !== placeToken) return;
       goButton.disabled = false;
       if (!ok) {
-        placeStatus.textContent = "Не удалось отправиться.";
+        placeStatus.textContent = resultError === "work" ? "Сейчас вы на работе." : "Не удалось отправиться.";
         return;
       }
       state.location = name;
@@ -847,12 +974,16 @@
     }
     postPlayer({ location: name }).then(function (result) {
       if (result.ok) applyPlayer(result.data);
-      finish(result.ok);
+      finish(result.ok, result.error);
     });
   }
 
   function moveToVenue() {
     if (!chosenVenue || venueGo.classList.contains("is-idle") || venueGo.disabled) return;
+    if (state.workHours) {
+      venueStatus.textContent = "Сейчас вы на работе.";
+      return;
+    }
     var power = settledPower();
     if (power.energy < MOVE_COST) {
       venueStatus.textContent = "Не хватает энергии.";
@@ -866,7 +997,7 @@
       if (token !== venueToken) return;
       venueGo.disabled = false;
       if (!ok) {
-        venueStatus.textContent = error === "energy" ? "Не хватает энергии." : "Не удалось отправиться.";
+        venueStatus.textContent = error === "energy" ? "Не хватает энергии." : error === "work" ? "Сейчас вы на работе." : "Не удалось отправиться.";
         return;
       }
       closeVenueModal(true);
@@ -887,6 +1018,237 @@
     });
   }
 
+  function ruCount(n, one, few, many) {
+    var n10 = n % 10;
+    var n100 = n % 100;
+    if (n10 === 1 && n100 !== 11) return one;
+    if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+    return many;
+  }
+
+  function workSpan(workedMin, hours) {
+    var doneHours = Math.floor(workedMin / 60);
+    var minutes = workedMin % 60;
+    var ofHours = hours % 10 === 1 && hours % 100 !== 11 ? "часа" : "часов";
+    var done = doneHours > 0 ? doneHours + " " + ruCount(doneHours, "час", "часа", "часов") + " " : "";
+    return done + minutes + " " + ruCount(minutes, "минута", "минуты", "минут") + " из " + hours + " " + ofHours;
+  }
+
+  function formatPay(cents) {
+    var abs = Math.abs(cents);
+    var whole = Math.floor(abs / 100);
+    var frac = abs % 100;
+    if (frac === 0) return whole + "$";
+    if (frac % 10 === 0) return whole + "." + (frac / 10) + "$";
+    return whole + "." + String(frac).padStart(2, "0") + "$";
+  }
+
+  function completeShift() {
+    if (shiftClosing || !state.workHours) return;
+    shiftClosing = true;
+    if (localTester()) {
+      applyLocalWorkFinish();
+      shiftClosing = false;
+      if (!factoryOverlay.hidden) showFactoryView();
+      return;
+    }
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg || !telegramUser()) {
+      shiftClosing = false;
+      return;
+    }
+    fetch(PLAYER_URL, {
+      cache: "no-store",
+      headers: { "x-telegram-init-data": tg.initData }
+    }).then(function (response) {
+      if (!response.ok) throw new Error("player");
+      return response.json();
+    }).then(function (data) {
+      applyPlayer(data);
+      shiftClosing = false;
+      if (!factoryOverlay.hidden) showFactoryView();
+    }).catch(function () {
+      shiftClosing = false;
+    });
+  }
+
+  function renderWork() {
+    var work = workProgress(nowMs());
+    if (work && work.done) {
+      completeShift();
+      return;
+    }
+    workStatus.hidden = !work;
+    if (!work) return;
+    workStatus.textContent = "На работе: " + workSpan(work.workedMin, work.hours);
+    if (factoryOverlay.hidden || factoryWork.hidden) return;
+    factoryProgressText.textContent = workSpan(work.workedMin, work.hours);
+    factoryBar.style.width = (work.ratio * 100).toFixed(2) + "%";
+    factoryEarned.textContent = "Можно забрать: " + formatPay(work.earnedCents);
+  }
+
+  function paintHours() {
+    hourValue.textContent = factoryHours + " " + ruCount(factoryHours, "час", "часа", "часов");
+    hourMinus.disabled = factoryHours <= 1;
+    hourPlus.disabled = factoryHours >= 8;
+  }
+
+  function shiftHours(delta) {
+    var next = factoryHours + delta;
+    if (next < 1 || next > 8) return;
+    factoryHours = next;
+    paintHours();
+    paintFactoryIdle();
+  }
+
+  function paintFactoryIdle() {
+    factoryTotal.textContent = "+" + formatPay(factoryHours * 250);
+    factoryEnergyCost.textContent = "-" + (factoryHours * 10);
+  }
+
+  function showFactoryView() {
+    var working = !!state.workHours;
+    factoryIdle.hidden = working;
+    factoryWork.hidden = !working;
+    if (!working) {
+      paintHours();
+      paintFactoryIdle();
+    }
+    renderWork();
+  }
+
+  function openFactory() {
+    if (state.spot !== "Завод" || document.documentElement.classList.contains("needs-telegram")) return;
+    factoryToken += 1;
+    factoryStatus.textContent = "";
+    factoryStart.disabled = false;
+    factoryStop.disabled = false;
+    showFactoryView();
+    factoryOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { factoryOverlay.classList.add("is-shown"); });
+    closeFactory.focus();
+  }
+
+  function closeFactoryModal(immediate) {
+    var token = factoryToken + 1;
+    factoryToken = token;
+    factoryOverlay.classList.remove("is-shown");
+    if (immediate) {
+      factoryOverlay.hidden = true;
+      if (overlay.hidden && placeOverlay.hidden && venueOverlay.hidden && energyOverlay.hidden) document.body.classList.remove("modal-open");
+      return;
+    }
+    window.setTimeout(function () {
+      if (token !== factoryToken) return;
+      factoryOverlay.hidden = true;
+      if (overlay.hidden && placeOverlay.hidden && venueOverlay.hidden && energyOverlay.hidden) document.body.classList.remove("modal-open");
+    }, 280);
+  }
+
+  function openEnergyModal() {
+    energyOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { energyOverlay.classList.add("is-shown"); });
+    closeEnergy.focus();
+  }
+
+  function closeEnergyModal() {
+    energyOverlay.classList.remove("is-shown");
+    energyOverlay.hidden = true;
+    if (overlay.hidden && placeOverlay.hidden && venueOverlay.hidden && factoryOverlay.hidden) document.body.classList.remove("modal-open");
+  }
+
+  function applyLocalWorkStart(hours) {
+    var power = settledPower();
+    state.workEnergy = power.energy;
+    state.energy = power.energy;
+    state.energyAt = nowMs();
+    state.workHours = hours;
+    state.workStarted = nowMs();
+    saveTestState();
+    render();
+    renderWork();
+  }
+
+  function applyLocalWorkFinish() {
+    var work = workProgress(nowMs());
+    var power = settledPower();
+    if (work) state.money += work.earnedCents / 100;
+    state.energy = power.energy;
+    state.energyAt = work && work.done ? power.energyAt : nowMs();
+    state.workHours = 0;
+    state.workStarted = 0;
+    state.workEnergy = 0;
+    saveTestState();
+    render();
+    renderWork();
+  }
+
+  function startFactory() {
+    if (state.workHours || factoryStart.disabled) return;
+    if (state.spot !== "Завод") return;
+    if (settledPower().energy < factoryHours * 10) {
+      openEnergyModal();
+      return;
+    }
+    var hours = factoryHours;
+    factoryStart.disabled = true;
+    factoryStatus.textContent = "";
+    if (localTester()) {
+      applyLocalWorkStart(hours);
+      factoryStart.disabled = false;
+      showFactoryView();
+      return;
+    }
+    postPlayer({ work: "start", hours: hours }).then(function (result) {
+      factoryStart.disabled = false;
+      if (!result.ok) {
+        if (result.error === "energy") openEnergyModal();
+        else factoryStatus.textContent = "Не удалось начать работу.";
+        return;
+      }
+      applyPlayer(result.data);
+      showFactoryView();
+    });
+  }
+
+  function stopFactory() {
+    if (!state.workHours || factoryStop.disabled) return;
+    factoryStop.disabled = true;
+    factoryStatus.textContent = "";
+    var done = function (ok) {
+      factoryStop.disabled = false;
+      if (!ok) {
+        factoryStatus.textContent = "Не удалось закончить работу.";
+        return;
+      }
+      closeFactoryModal(true);
+    };
+    if (localTester()) {
+      applyLocalWorkFinish();
+      done(true);
+      return;
+    }
+    postPlayer({ work: "finish" }).then(function (result) {
+      if (result.ok) applyPlayer(result.data);
+      done(result.ok);
+    });
+  }
+
+  closeFactory.addEventListener("click", function () { closeFactoryModal(false); });
+  factoryOverlay.addEventListener("click", function (event) {
+    if (event.target === factoryOverlay) closeFactoryModal(false);
+  });
+  hourMinus.addEventListener("click", function () { shiftHours(-1); });
+  hourPlus.addEventListener("click", function () { shiftHours(1); });
+  factoryStart.addEventListener("click", startFactory);
+  factoryStop.addEventListener("click", stopFactory);
+  closeEnergy.addEventListener("click", closeEnergyModal);
+  energyOverlay.addEventListener("click", function (event) {
+    if (event.target === energyOverlay) closeEnergyModal();
+  });
+
   closePlace.addEventListener("click", function () { closePlaceModal(false); });
   placeOverlay.addEventListener("click", function (event) {
     if (event.target === placeOverlay) closePlaceModal(false);
@@ -897,7 +1259,10 @@
     if (event.target === venueOverlay) closeVenueModal(false);
   });
   venueGo.addEventListener("click", moveToVenue);
-  hereVenue.addEventListener("click", function () { openVenue(state.spot); });
+  hereVenue.addEventListener("click", function () {
+    if (state.spot === "Завод") openFactory();
+    else openVenue(state.spot);
+  });
 
   buildMarkers();
   if (localTester()) {
@@ -906,6 +1271,11 @@
     state.spot = tester.spot;
     state.energy = tester.energy;
     state.energyAt = tester.energyAt;
+    state.money = tester.money;
+    state.workHours = tester.workHours;
+    state.workStarted = tester.workStarted;
+    state.workEnergy = tester.workEnergy;
+    if (state.workHours) state.energy = state.workEnergy;
   }
   markHere();
   renderVenues();
@@ -925,6 +1295,7 @@
   function preloadImages() {
     var urls = ["img/гг.PNG", "img/1ЛИЦО.png", "img/картасветл.jpeg", "img/карта темн.jpeg"];
     for (var key in ICONS) urls.push("img/" + ICONS[key]);
+    for (var lightKey in ICONS_LIGHT) urls.push("img/" + ICONS_LIGHT[lightKey]);
     return Promise.all(urls.map(function (url) {
       return new Promise(function (resolve) {
         var img = new Image();
