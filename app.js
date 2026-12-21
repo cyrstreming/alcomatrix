@@ -11,6 +11,60 @@
   var MINUTE_MS = 10 * 1000;
   var MOVE_COST = 3;
   var REGEN_MINUTES = 6;
+  var FACTORY_ENERGY = 2;
+  var FACTORY_ENERGY_MINUTES = 30;
+  var ENERGY_BLOCK_TENTHS = 250;
+  var RESPAWN_WITHDRAWAL = 25;
+  var HP_REGEN_MINUTES = 10;
+  var HP_DRAIN_ONLINE_MINUTES = 1;
+  var HP_DRAIN_OFFLINE_MINUTES = 30;
+  var WITHDRAWAL_HOURS = 36;
+  var DEATH_FEE = 100;
+  var HEAL_PRICE = 5;
+  var ONLINE_GRACE_MS = 90 * 1000;
+  var PRESENCE_MS = 60 * 1000;
+  var ALCO_SPOT = "Алкогольный магазин";
+  var FOOD_SPOT = "Продуктовый магазин";
+  var MOOD_DRIFT_MINUTES = 6;
+  var FACTORY_MOOD = 20;
+  var PURE_WITHDRAWAL_ML = 200;
+  var HP_DRAIN_CAP_MS = 1000;
+  var DRINK_HOUR_ML = 4000;
+  var DRUNK_DECAY_MINUTES = 3;
+  var SHOPS = {
+    "Южный район": { alco: "Декантер", food: "На берегу" },
+    "Старый город": { alco: "Закуток", food: "У Дома" },
+    "Западные кварталы": { food: "Квартал" },
+    "Центральный район": { alco: "Штопор", food: "Матрица" }
+  };
+  var RARITY_META = {
+    "легендарный": { label: "Легендарный предмет", color: "#ffe14a", rank: 0 },
+    "великолепный": { label: "Великолепный предмет", color: "#ff4d5c", rank: 1 },
+    "очень хороший": { label: "Очень хороший предмет", color: "#ff7ad9", rank: 2 },
+    "хороший": { label: "Хороший предмет", color: "#b388ff", rank: 3 },
+    "средний": { label: "Средний предмет", color: "#3ddc84", rank: 4 },
+    "обычный": { label: "Обычный предмет", color: "#f4f7fb", rank: 5 }
+  };
+  var ITEMS = {
+    "svoja-1l": { name: "Своя водка 1л", file: "Своя водка 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -7, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 40, "Закуток": 28, "Штопор": 30 } },
+    "svoja-05l": { name: "Своя водка 0.5л", file: "Своя водка 0.5л.png", type: "Водка", rarity: "обычный", ml: 500, abv: 40, mood: -7, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 27, "Закуток": 16, "Штопор": 17 } },
+    "bill-energy": { name: "Bill Energy 250мл", file: "Bill Energy 250мл.png", type: "Энергетик", rarity: "средний", ml: 250, abv: 0, mood: -8, moodMl: 250, energy: 35, energyMl: 250, whole: true, prices: { "У Дома": 8, "Квартал": 7, "На берегу": 9, "Матрица": 8 } },
+    "finlime-1l": { name: "Finlime 1л", file: "Finlime 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 37.5, mood: -5, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 48, "Штопор": 38 } },
+    "bug-1l": { name: "Буг-Литовск 1л", file: "Буг-Литовск 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -7, moodMl: 50, energy: -3, energyMl: 50, prices: { "Закуток": 35 } },
+    "popa-1l": { name: "Popa 1л", file: "Popa 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -9, moodMl: 50, energy: -7, energyMl: 50, prices: { "Закуток": 13, "Штопор": 13 } },
+    "popa-05l": { name: "Popa 0.5л", file: "Popa 0.5л.png", type: "Водка", rarity: "обычный", ml: 500, abv: 40, mood: -9, moodMl: 50, energy: -7, energyMl: 50, prices: { "Закуток": 8, "Штопор": 8 } },
+    "barnett-05l": { name: "Barnett’s 0.5л", file: "Barnett’s 0.5л.png", type: "Водка", rarity: "обычный", ml: 500, abv: 40, mood: -8, moodMl: 50, energy: -7, energyMl: 50, prices: { "Закуток": 7, "Штопор": 8 } },
+    "swan-025l": { name: "Silver Swan 0.25л", file: "Silver Swan 0.25л.png", type: "Водка", rarity: "очень хороший", ml: 250, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 64 } },
+    "swan-05l": { name: "Silver Swan 0.5л", file: "Silver Swan 0.5л.png", type: "Водка", rarity: "очень хороший", ml: 500, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 115 } },
+    "swan-1l": { name: "Silver Swan 1л", file: "Silver Swan 1л.png", type: "Водка", rarity: "очень хороший", ml: 1000, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 210 } },
+    "swan-2l": { name: "Silver Swan 2л", file: "Silver Swan 2л.png", type: "Водка", rarity: "очень хороший", ml: 2000, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 400 } },
+    "forst-1l": { name: "Forstmeister 1л", file: "Forstmeister 1л.png", type: "Ликёр", rarity: "очень хороший", ml: 1000, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 229, "Штопор": 199 } },
+    "forst-05l": { name: "Forstmeister 0.5л", file: "Forstmeister 0.5л.png", type: "Ликёр", rarity: "очень хороший", ml: 500, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 125, "Штопор": 96 } },
+    "troitskoe-wheat": { name: "Троицкое Пшеничное 0.9л", file: "Троицкое Пшеничное 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -2, moodMl: 100, energy: -1, energyMl: 100, prices: { "Декантер": 10, "Закуток": 5, "Штопор": 6 } },
+    "troitskoe-gold": { name: "Троицкое золотое 0.9л", file: "Троицкое золотое 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 10, "Закуток": 5, "Штопор": 6 } },
+    "troitskoe-porter": { name: "Троицкое Портер 0.9л", file: "Троицкое Портер 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 6.5, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 11, "Закуток": 7, "Штопор": 7 } },
+    "enterosorb": { name: "Энтеросорб", file: "Энтеросорб.png", type: "Лекарство", rarity: "великолепный", size: "225г", whole: true, medicine: true, drunkReduce: 25, prices: { "Больница": 119 } }
+  };
   var epochMs = null;
   var skewMs = 0;
 
@@ -18,22 +72,40 @@
     money: 0,
     hp: 100,
     hpMax: 100,
+    hpAt: Date.now(),
     energy: 100,
     energyMax: 100,
     energyAt: Date.now(),
     regenMinutes: REGEN_MINUTES,
     withdrawal: 0,
+    withdrawalAt: Date.now(),
+    moodTenths: 0,
+    drunkTenths: 0,
+    drunkAt: Date.now(),
+    inventory: {},
+    opened: {},
+    openId: "",
+    openMl: 0,
+    openPrice: 0,
+    workMood: 0,
+    drinkLog: [],
     location: HOME_PLACE,
     spot: "",
     workHours: 0,
     workStarted: 0,
-    workEnergy: 0
+    workEnergy: 0,
+    dead: false,
+    deathFee: 0,
+    seenAt: Date.now(),
+    inApp: true
   };
 
   var balanceEl = document.querySelector("#balance");
   var fullBalanceEl = document.querySelector("#fullBalance");
   var hpEl = document.querySelector("#hp");
+  var hpTrend = document.querySelector("#hpTrend");
   var energyEl = document.querySelector("#energy");
+  var energyTrend = document.querySelector("#energyTrend");
   var nickEl = document.querySelector("#nick");
   var workStatus = document.querySelector("#workStatus");
   var placeEl = document.querySelector("#place");
@@ -90,6 +162,28 @@
   var closeFactory = document.querySelector("#closeFactory");
   var energyOverlay = document.querySelector("#energyModal");
   var closeEnergy = document.querySelector("#closeEnergy");
+  var hospitalOverlay = document.querySelector("#hospitalModal");
+  var closeHospital = document.querySelector("#closeHospital");
+  var hospitalHeal = document.querySelector("#hospitalHeal");
+  var hospitalHealthy = document.querySelector("#hospitalHealthy");
+  var hospitalSum = document.querySelector("#hospitalSum");
+  var healRange = document.querySelector("#healRange");
+  var healMaxEl = document.querySelector("#healMax");
+  var healValue = document.querySelector("#healValue");
+  var healMinus = document.querySelector("#healMinus");
+  var healPlus = document.querySelector("#healPlus");
+  var hospitalHpGain = document.querySelector("#hospitalHpGain");
+  var hospitalCost = document.querySelector("#hospitalCost");
+  var hospitalHealBtn = document.querySelector("#hospitalHealBtn");
+  var hospitalStatus = document.querySelector("#hospitalStatus");
+  var hospitalGrid = document.querySelector("#hospitalGrid");
+  var deathOverlay = document.querySelector("#deathModal");
+  var respawnCost = document.querySelector("#respawnCost");
+  var respawnButton = document.querySelector("#respawnButton");
+  var hospitalToken = 0;
+  var healAmount = 1;
+  var deathSyncing = false;
+  var presenceTimer = 0;
   var factoryHours = 1;
   var factoryToken = 0;
   var shiftClosing = false;
@@ -105,6 +199,48 @@
   var mapDrag = null;
   var mapMoved = false;
   var settingsScreen = document.querySelector("#settingsScreen");
+  var inventoryScreen = document.querySelector("#inventoryScreen");
+  var invGrid = document.querySelector("#invGrid");
+  var invEmpty = document.querySelector("#invEmpty");
+  var invTypeSort = document.querySelector("#invTypeSort");
+  var invRaritySort = document.querySelector("#invRaritySort");
+  var shopOverlay = document.querySelector("#shopModal");
+  var shopTitleEl = document.querySelector("#shopTitle");
+  var shopGrid = document.querySelector("#shopGrid");
+  var shopTypeSort = document.querySelector("#shopTypeSort");
+  var shopRaritySort = document.querySelector("#shopRaritySort");
+  var closeShop = document.querySelector("#closeShop");
+  var itemOverlay = document.querySelector("#itemModal");
+  var itemTitle = document.querySelector("#itemTitle");
+  var itemPrize = document.querySelector("#itemPrize");
+  var itemImage = document.querySelector("#itemImage");
+  var itemRarity = document.querySelector("#itemRarity");
+  var itemType = document.querySelector("#itemType");
+  var itemLeft = document.querySelector("#itemLeft");
+  var itemPrice = document.querySelector("#itemPrice");
+  var itemDrink = document.querySelector("#itemDrink");
+  var drinkRange = document.querySelector("#drinkRange");
+  var drinkMin = document.querySelector("#drinkMin");
+  var drinkMax = document.querySelector("#drinkMax");
+  var drinkValue = document.querySelector("#drinkValue");
+  var drinkMinus = document.querySelector("#drinkMinus");
+  var drinkPlus = document.querySelector("#drinkPlus");
+  var itemEffects = document.querySelector("#itemEffects");
+  var itemStatus = document.querySelector("#itemStatus");
+  var itemAction = document.querySelector("#itemAction");
+  var closeItem = document.querySelector("#closeItem");
+  var statusOverlay = document.querySelector("#statusModal");
+  var statusWithdrawal = document.querySelector("#statusWithdrawal");
+  var moodBar = document.querySelector("#moodBar");
+  var moodFill = document.querySelector("#moodFill");
+  var statusDrunk = document.querySelector("#statusDrunk");
+  var closeStatus = document.querySelector("#closeStatus");
+  var characterButton = document.querySelector("#characterButton");
+  var shopToken = 0;
+  var itemToken = 0;
+  var statusToken = 0;
+  var itemView = null;
+  var drinkMl = 50;
   var dock = document.querySelector(".dock");
   var themeChoices = document.querySelector("#themeChoices");
   var THEME_KEY = "alcomatrix-theme";
@@ -153,6 +289,7 @@
 
   function renderClock() {
     renderEnergy();
+    renderVitals();
     renderWork();
     if (epochMs == null) {
       gameTimeEl.textContent = "--:--";
@@ -174,7 +311,7 @@
     return Date.now() + skewMs;
   }
 
-  /* Энергия копится от отметки energyAt: 1 единица за 6 игровых минут, даже если вкладка закрыта. */
+  /* Энергия копится от отметки energyAt: 10 единиц за игровой час. На заводе тратится 2 за час, без восстановления. */
   function workProgress(now) {
     if (!state.workHours || !state.workStarted) return null;
     var planned = state.workHours * 60 * MINUTE_MS;
@@ -186,7 +323,7 @@
       hours: state.workHours,
       workedMin: workedMin,
       ratio: planned ? Math.min(1, Math.max(0, until - state.workStarted) / planned) : 0,
-      spent: Math.min(state.workHours * 10, Math.floor(workedMin / (state.regenMinutes || REGEN_MINUTES))),
+      spent: Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES)),
       earnedCents: Math.floor(workedMin / 60) * 250,
       done: now >= endAt,
       endAt: endAt
@@ -198,14 +335,18 @@
     var work = workProgress(now);
     var step = MINUTE_MS * (state.regenMinutes || REGEN_MINUTES);
     if (work && !work.done) {
-      return { energy: Math.max(0, state.workEnergy - work.spent), energyAt: state.workStarted };
+      return { energy: state.workEnergy - work.spent, energyAt: state.workStarted };
     }
     var base = state.energy;
     var at = state.energyAt;
     if (work && work.done) {
-      base = Math.max(0, state.workEnergy - state.workHours * 10);
+      base = state.workEnergy - state.workHours * FACTORY_ENERGY;
       at = work.endAt;
     }
+    var drunkNow = settledDrunk(now);
+    if (drunkDegree(drunkNow.drunkTenths) >= 2) return { energy: base, energyAt: now };
+    var drunkThen = drunkLevelAt(state.drunkTenths, drunkClockAt(now), at);
+    if (drunkDegree(drunkThen) >= 2) at = Math.max(at, drunkBelowAt(state.drunkTenths, drunkClockAt(now), ENERGY_BLOCK_TENTHS));
     var gained = Math.floor((now - at) / step);
     if (!Number.isFinite(gained) || gained < 0) gained = 0;
     var energy = Math.min(state.energyMax, base + gained);
@@ -213,11 +354,347 @@
     return { energy: energy, energyAt: energyAt };
   }
 
+  function regenEnergyAt(base, energyAt, at) {
+    var stored = Number(base);
+    if (!Number.isFinite(stored)) stored = state.energyMax;
+    if (stored > state.energyMax) stored = state.energyMax;
+    var clock = drunkClockAt(at);
+    if (drunkDegree(drunkLevelAt(state.drunkTenths, clock, at)) >= 2) return stored;
+    var from = stampOf(energyAt, at);
+    if (drunkDegree(drunkLevelAt(state.drunkTenths, clock, from)) >= 2) {
+      from = Math.max(from, drunkBelowAt(state.drunkTenths, clock, ENERGY_BLOCK_TENTHS));
+    }
+    var step = MINUTE_MS * (state.regenMinutes || REGEN_MINUTES);
+    var gained = Math.floor((at - from) / step);
+    if (!Number.isFinite(gained) || gained < 0) gained = 0;
+    return Math.min(state.energyMax, stored + gained);
+  }
+
+  function energyLevelAt(at) {
+    var now = nowMs();
+    if (!Number.isFinite(at) || at > now) at = now;
+    if (state.workHours && state.workStarted) {
+      var endAt = state.workStarted + state.workHours * 60 * MINUTE_MS;
+      if (at < endAt) {
+        var workedMin = Math.floor(Math.max(0, at - state.workStarted) / MINUTE_MS);
+        if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
+        var spent = Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES));
+        return state.workEnergy - spent;
+      }
+      return regenEnergyAt(state.workEnergy - state.workHours * FACTORY_ENERGY, endAt, at);
+    }
+    return regenEnergyAt(state.energy, state.energyAt, at);
+  }
+
+  function nextEnergyChangeAt(t, now) {
+    var regenMin = state.regenMinutes || REGEN_MINUTES;
+    var step = regenMin * MINUTE_MS;
+    if (state.workHours && state.workStarted) {
+      var endAt = state.workStarted + state.workHours * 60 * MINUTE_MS;
+      if (t < endAt) {
+        var drainStep = FACTORY_ENERGY_MINUTES * MINUTE_MS;
+        var workedMin = Math.floor(Math.max(0, t - state.workStarted) / MINUTE_MS);
+        if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
+        var spent = Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES));
+        if (spent >= state.workHours * FACTORY_ENERGY) return Math.min(now, endAt);
+        var nextSpend = state.workStarted + (spent + 1) * drainStep;
+        if (nextSpend <= t) nextSpend = t + MINUTE_MS;
+        return Math.min(now, nextSpend, endAt);
+      }
+    }
+    if (energyLevelAt(t) >= state.energyMax) return now;
+    var clock = drunkClockAt(now);
+    var drunk = drunkLevelAt(state.drunkTenths, clock, t);
+    if (drunkDegree(drunk) >= 2) {
+      var below = drunkBelowAt(state.drunkTenths, clock, ENERGY_BLOCK_TENTHS);
+      return below > t ? Math.min(now, below) : now;
+    }
+    var from = state.workHours && state.workStarted
+      ? state.workStarted + state.workHours * 60 * MINUTE_MS
+      : stampOf(state.energyAt, t);
+    if (drunkDegree(drunkLevelAt(state.drunkTenths, clock, from)) >= 2) {
+      from = Math.max(from, drunkBelowAt(state.drunkTenths, clock, ENERGY_BLOCK_TENTHS));
+    }
+    var gained = Math.floor(Math.max(0, t - from) / step);
+    var next = from + (gained + 1) * step;
+    if (next <= t) next = t + step;
+    return Math.min(now, next);
+  }
+
+  function paintTrend(el, dir) {
+    if (!el) return;
+    el.hidden = !dir;
+    el.classList.toggle("trend-up", dir === "up");
+    el.classList.toggle("trend-down", dir === "down");
+  }
+
   function renderEnergy() {
-    var text = settledPower().energy + "/" + state.energyMax;
+    var power = settledPower();
+    var text = power.energy + "/" + state.energyMax;
     energyEl.textContent = text;
     placeEnergyEl.textContent = text;
     venueEnergyEl.textContent = text;
+    energyEl.parentElement.classList.toggle("is-low", power.energy < 0);
+    var work = workProgress(nowMs());
+    if (work && !work.done) paintTrend(energyTrend, "down");
+    else if (!(work && !work.done) && drunkDegree(settledDrunk(nowMs()).drunkTenths) < 2 && power.energy < state.energyMax) paintTrend(energyTrend, "up");
+    else paintTrend(energyTrend, "");
+  }
+
+  function stampOf(value, now) {
+    var at = Number(value);
+    if (!Number.isFinite(at) || at <= 0 || at > now) return now;
+    return at;
+  }
+
+  function withdrawalFullMs() {
+    return WITHDRAWAL_HOURS * 60 * MINUTE_MS;
+  }
+
+  function withdrawalTenths(withdrawalAt, now) {
+    var full = withdrawalFullMs();
+    var elapsed = Math.max(0, now - withdrawalAt);
+    if (elapsed >= full) return 1000;
+    return Math.min(1000, Math.floor(elapsed / full * 1000));
+  }
+
+  function stepVital(value, at, until, stepMs, dir) {
+    if (until <= at) return { value: value, at: at };
+    if ((dir > 0 && value >= state.hpMax) || (dir < 0 && value <= 0)) return { value: value, at: until };
+    var gained = Math.floor((until - at) / stepMs);
+    if (gained < 0) gained = 0;
+    var next = dir > 0 ? Math.min(state.hpMax, value + gained) : Math.max(0, value - gained);
+    var nextAt = (dir > 0 && next >= state.hpMax) || (dir < 0 && next <= 0) ? until : at + gained * stepMs;
+    return { value: next, at: nextAt };
+  }
+
+  function clampMood(value) {
+    var mood = Number(value);
+    if (!Number.isFinite(mood)) mood = 0;
+    return Math.max(-1000, Math.min(1000, Math.round(mood)));
+  }
+
+  function drunkDegree(drunkTenths) {
+    var pct = drunkTenths / 10;
+    if (pct < 15) return 0;
+    if (pct < 25) return 1;
+    if (pct < 50) return 2;
+    if (pct < 75) return 3;
+    if (pct < 125) return 4;
+    return 5;
+  }
+
+  function drunkStepMs() {
+    return MINUTE_MS * DRUNK_DECAY_MINUTES / 10;
+  }
+
+  function drunkClockAt(now) {
+    var at = Number(state.drunkAt);
+    if (!Number.isFinite(at) || at <= 0) at = Number(state.withdrawalAt);
+    return stampOf(at, now);
+  }
+
+  function drunkLevelAt(drunkTenths, at, now) {
+    var drunk = Math.max(0, Math.round(Number(drunkTenths) || 0));
+    if (drunk <= 0) return 0;
+    var lost = Math.floor(Math.max(0, now - at) / drunkStepMs());
+    if (!Number.isFinite(lost) || lost < 0) lost = 0;
+    return Math.max(0, drunk - lost);
+  }
+
+  function drunkBelowAt(drunkTenths, at, threshold) {
+    var drunk = Math.max(0, Math.round(Number(drunkTenths) || 0));
+    if (drunk < threshold) return at;
+    return at + (drunk - (threshold - 1)) * drunkStepMs();
+  }
+
+  function settledDrunk(now) {
+    var at = drunkClockAt(now);
+    var drunk = drunkLevelAt(state.drunkTenths, at, now);
+    if (drunk <= 0) return { drunkTenths: 0, drunkAt: now };
+    var lost = Math.max(0, Math.round(Number(state.drunkTenths) || 0) - drunk);
+    return { drunkTenths: drunk, drunkAt: at + lost * drunkStepMs() };
+  }
+
+  function drunkLabel(degree) {
+    if (degree <= 0) return "Не пьян";
+    return degree + " степень опьянения";
+  }
+
+  function driftMood(mood, minutes) {
+    if (!minutes) return mood;
+    var step = minutes / MOOD_DRIFT_MINUTES * 10;
+    if (mood > 0) return Math.max(0, mood - step);
+    if (mood < 0) return Math.min(0, mood + step);
+    return 0;
+  }
+
+  function settleMind(now) {
+    var at = stampOf(state.withdrawalAt, now);
+    var withdrawal = Math.max(0, Math.min(1000, Math.round(Number(state.withdrawal) * 10) || 0));
+    var mood = clampMood(state.moodTenths);
+    var drunkStart = Math.max(0, Math.round(Number(state.drunkTenths) || 0));
+    var drunkAt = drunkClockAt(now);
+    var t = at;
+    var guard = 0;
+    while (t < now && guard < 20000) {
+      guard += 1;
+      var moodPct = mood / 10;
+      var nextMoodAt = now;
+      if (mood !== 0) {
+        var toNeutral = Math.abs(mood) / 10 * MOOD_DRIFT_MINUTES * MINUTE_MS;
+        nextMoodAt = Math.min(now, t + Math.max(1, toNeutral));
+      }
+      var level = drunkLevelAt(drunkStart, drunkAt, t);
+      var nextDrunkAt = now;
+      if (level >= 250) nextDrunkAt = Math.min(now, drunkBelowAt(drunkStart, drunkAt, 250));
+      var sliceEnd = Math.min(nextMoodAt, nextDrunkAt > t ? nextDrunkAt : now);
+      var slice = sliceEnd - t;
+      var minutes = slice / MINUTE_MS;
+      if (level < 250 && withdrawal < 1000 && minutes > 0) {
+        var mult = 1 - moodPct / 200;
+        withdrawal = Math.min(1000, withdrawal + minutes * (1000 / (WITHDRAWAL_HOURS * 60)) * mult);
+      }
+      mood = driftMood(mood, minutes);
+      t = sliceEnd;
+      if (slice <= 0) break;
+    }
+    var drunkSettled = settledDrunk(now);
+    var work = workProgress(now);
+    var paid = Number(state.workMood) || 0;
+    var hours = 0;
+    if (work) hours = Math.floor(work.workedMin / 60);
+    if (hours > paid) mood = clampMood(mood - (hours - paid) * FACTORY_MOOD);
+    return {
+      withdrawalTenths: Math.max(0, Math.min(1000, Math.round(withdrawal))),
+      moodTenths: clampMood(mood),
+      drunkTenths: drunkSettled.drunkTenths,
+      drunkAt: drunkSettled.drunkAt,
+      withdrawalAt: now,
+      workMood: work ? Math.max(paid, hours) : 0
+    };
+  }
+
+  function extraDrainRate(energy, drunkTenths) {
+    var rate = 0;
+    if (energy < 0) rate = Math.max(rate, Math.min(10, Math.max(1, -energy)));
+    if (drunkTenths >= 1250) rate = Math.max(rate, Math.min(10, Math.max(1, 1 + Math.floor(drunkTenths / 10 - 125))));
+    return rate;
+  }
+
+  function settledVitals() {
+    var now = nowMs();
+    if (state.dead) {
+      return { hp: 0, hpAt: state.hpAt, withdrawalAt: state.withdrawalAt, withdrawalTenths: 1000, moodTenths: state.moodTenths, drunkTenths: state.drunkTenths, drunkAt: state.drunkAt, dead: true };
+    }
+    var mind = settleMind(now);
+    var hp = Math.max(0, Math.min(state.hpMax, Math.floor(Number(state.hp) || 0)));
+    var hpAt = stampOf(state.hpAt, now);
+    var drunkStart = Math.max(0, Math.round(Number(state.drunkTenths) || 0));
+    var drunkClock = drunkClockAt(now);
+    var full = mind.withdrawalTenths >= 1000;
+    var onlineUntil = (!document.hidden && state.inApp) ? now + ONLINE_GRACE_MS : (state.inApp ? (Number(state.seenAt) || 0) + ONLINE_GRACE_MS : 0);
+    var onlineEnd = Math.min(now, Math.max(hpAt, onlineUntil));
+    var t = hpAt;
+    var clock = hpAt;
+    var prevStep = -1;
+    var prevDir = 0;
+    var guard = 0;
+    while (hp > 0 && t < now && guard < 20000) {
+      guard += 1;
+      var energyNow = energyLevelAt(t);
+      var drunk = drunkLevelAt(drunkStart, drunkClock, t);
+      var extra = extraDrainRate(energyNow, drunk);
+      var next = now;
+      var energyNext = nextEnergyChangeAt(t, now);
+      if (energyNext > t && energyNext < next) next = energyNext;
+      if (drunk >= 1250) {
+        var safeAt = drunkBelowAt(drunkStart, drunkClock, 1250);
+        if (safeAt > t && safeAt < next) next = safeAt;
+      }
+      if (drunk >= ENERGY_BLOCK_TENTHS) {
+        var regenAt = drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS);
+        if (regenAt > t && regenAt < next) next = regenAt;
+      }
+      if (full && t < onlineEnd && onlineEnd < next) next = onlineEnd;
+      if (next <= t) next = now;
+      var step = 0;
+      var dir = 0;
+      if (full || extra > 0) {
+        var drainMs = extra > 0 ? Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / extra) : 0;
+        if (full) {
+          step = (t < onlineEnd ? HP_DRAIN_ONLINE_MINUTES : HP_DRAIN_OFFLINE_MINUTES) * MINUTE_MS;
+          if (drainMs) step = Math.min(step, drainMs);
+        } else step = drainMs;
+        dir = -1;
+      } else if (hp < state.hpMax) {
+        step = HP_REGEN_MINUTES * MINUTE_MS;
+        dir = 1;
+      }
+      if (step !== prevStep || dir !== prevDir) clock = t;
+      if (step > 0) {
+        var moved = stepVital(hp, clock, next, step, dir);
+        hp = moved.value;
+        clock = moved.at;
+      } else clock = next;
+      prevStep = step;
+      prevDir = dir;
+      t = next;
+    }
+    hpAt = clock;
+    return {
+      hp: hp,
+      hpAt: hpAt,
+      withdrawalAt: mind.withdrawalAt,
+      withdrawalTenths: mind.withdrawalTenths,
+      moodTenths: mind.moodTenths,
+      drunkTenths: mind.drunkTenths,
+      drunkAt: mind.drunkAt,
+      workMood: mind.workMood,
+      dead: false
+    };
+  }
+
+  function commitVitals() {
+    var vitals = settledVitals();
+    state.hp = vitals.hp;
+    state.hpAt = vitals.hpAt;
+    state.withdrawalAt = vitals.withdrawalAt;
+    state.withdrawal = vitals.withdrawalTenths / 10;
+    state.moodTenths = vitals.moodTenths;
+    state.drunkTenths = vitals.drunkTenths;
+    if (Number.isFinite(Number(vitals.drunkAt))) state.drunkAt = Number(vitals.drunkAt);
+    if (vitals.workMood != null) state.workMood = vitals.workMood;
+    return vitals;
+  }
+
+  function resetWithdrawalBar() {
+    state.withdrawal = 0;
+    state.withdrawalAt = nowMs();
+    withdrawalFill.style.height = "0%";
+    withdrawalEl.classList.remove("is-hot");
+    withdrawalEl.setAttribute("aria-valuenow", "0.0");
+    withdrawalEl.setAttribute("aria-valuetext", "0.0");
+  }
+
+  function renderVitals() {
+    var vitals = settledVitals();
+    hpEl.textContent = vitals.hp + "/" + state.hpMax;
+    var fill = Math.max(0, Math.min(100, vitals.withdrawalTenths / 10));
+    if (vitals.dead || vitals.withdrawalTenths >= 1000) fill = 100;
+    if (!vitals.dead && vitals.withdrawalTenths <= 0) fill = 0;
+    withdrawalFill.style.height = fill + "%";
+    withdrawalEl.setAttribute("aria-valuenow", (vitals.withdrawalTenths / 10).toFixed(1));
+    withdrawalEl.setAttribute("aria-valuetext", (vitals.withdrawalTenths / 10).toFixed(1));
+    withdrawalEl.classList.toggle("is-hot", vitals.withdrawalTenths > 950);
+    var energy = settledPower().energy;
+    var extra = extraDrainRate(energy, vitals.drunkTenths || 0);
+    if (!vitals.dead && vitals.hp > 0 && (vitals.withdrawalTenths >= 1000 || extra > 0)) paintTrend(hpTrend, "down");
+    else if (!vitals.dead && vitals.withdrawalTenths < 1000 && extra <= 0 && vitals.hp < state.hpMax) paintTrend(hpTrend, "up");
+    else paintTrend(hpTrend, "");
+    if (vitals.hp <= 0) noteDeath();
+    if (!hospitalOverlay.hidden) paintHospital(false);
+    if (statusOverlay && !statusOverlay.hidden) paintStatus();
   }
 
   function syncClock() {
@@ -251,14 +728,10 @@
   function render() {
     balanceEl.textContent = formatCompact(state.money);
     fullBalanceEl.textContent = formatFull(state.money);
-    hpEl.textContent = state.hp + "/" + state.hpMax;
     renderEnergy();
+    renderVitals();
     placeEl.textContent = state.location;
     placeBalanceEl.textContent = formatCompact(state.money);
-    var level = Math.max(0, Math.min(100, state.withdrawal));
-    withdrawalFill.style.height = level + "%";
-    withdrawalEl.setAttribute("aria-valuenow", String(Math.round(level)));
-    withdrawalEl.setAttribute("aria-valuetext", String(Math.round(level)));
   }
 
   function telegramUser() {
@@ -321,7 +794,7 @@
   }
 
   function showPage(page) {
-    if (page !== "home" && page !== "settings" && page !== "map") return;
+    if (page !== "home" && page !== "settings" && page !== "map" && page !== "inventory") return;
     if (page !== "home" && !overlay.hidden) {
       overlay.classList.remove("is-shown");
       overlay.hidden = true;
@@ -331,12 +804,18 @@
     homeScreen.hidden = page !== "home";
     mapScreen.hidden = page !== "map";
     settingsScreen.hidden = page !== "settings";
+    inventoryScreen.hidden = page !== "inventory";
     stage.classList.toggle("show-settings", page === "settings");
+    stage.classList.toggle("show-inventory", page === "inventory");
     stage.classList.toggle("show-map", page === "map");
+    if (page === "inventory") paintInventory();
     app.classList.toggle("is-map", page === "map");
     if (!placeOverlay.hidden) closePlaceModal(true);
     if (!venueOverlay.hidden) closeVenueModal(true);
     if (!factoryOverlay.hidden) closeFactoryModal(true);
+    if (!shopOverlay.hidden) closeShopModal(true);
+    if (!itemOverlay.hidden) closeItemModal(true);
+    if (!statusOverlay.hidden) closeStatusModal(true);
     if (!energyOverlay.hidden) closeEnergyModal();
     if (page === "map") {
       holdTelegram();
@@ -499,7 +978,10 @@
   });
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
-    if (!placeOverlay.hidden) closePlaceModal(false);
+    if (!itemOverlay.hidden) closeItemModal(false);
+    else if (!statusOverlay.hidden) closeStatusModal(false);
+    else if (!shopOverlay.hidden) closeShopModal(false);
+    else if (!placeOverlay.hidden) closePlaceModal(false);
     else if (!overlay.hidden) closeBalanceModal();
   });
 
@@ -604,8 +1086,8 @@
         ["coin", "Аукцион"],
         ["factory", "Завод", true],
         ["glass", "Бар"],
-        ["bottle", "Алкогольный магазин"],
-        ["bread", "Продуктовый магазин"],
+        ["bottle", "Алкогольный магазин", true],
+        ["bread", "Продуктовый магазин", true],
         ["shirt", "Магазин одежды"]
       ]
     },
@@ -614,7 +1096,7 @@
       x: 56, y: 872, w: 96, h: 40,
       places: [
         ["fist", "Переулок кулаков"],
-        ["bread", "Продуктовый магазин"]
+        ["bread", "Продуктовый магазин", true]
       ]
     },
     {
@@ -622,7 +1104,8 @@
       x: 204, y: 1164, w: 72, h: 40,
       places: [
         ["glass", "Бар"],
-        ["bread", "Продуктовый магазин"],
+        ["bottle", "Алкогольный магазин", true],
+        ["bread", "Продуктовый магазин", true],
         ["chip", "Казино"],
         ["shirt", "Магазин одежды"]
       ]
@@ -636,9 +1119,9 @@
       name: "Центральный район",
       x: 416, y: 552, w: 128, h: 40,
       places: [
-        ["ambulance", "Больница"],
-        ["bottle", "Алкогольный магазин"],
-        ["bread", "Продуктовый магазин"],
+        ["ambulance", "Больница", true],
+        ["bottle", "Алкогольный магазин", true],
+        ["bread", "Продуктовый магазин", true],
         ["shirt", "Магазин одежды"],
         ["car", "Автосалон"],
         ["glass", "Бар"],
@@ -726,7 +1209,7 @@
       var item = document.createElement("li");
       item.innerHTML = badge(spot.places[i][0]);
       var label = document.createElement("span");
-      label.textContent = spot.places[i][1];
+      label.textContent = venueTravelName(spot.name, spot.places[i][1]);
       item.appendChild(label);
       placeList.appendChild(item);
     }
@@ -754,6 +1237,30 @@
     }, 280);
   }
 
+  function shopTitle(districtName, venueName) {
+    var shop = SHOPS[districtName];
+    if (!shop) return "";
+    if (venueName === ALCO_SPOT) return shop.alco || "";
+    if (venueName === FOOD_SPOT) return shop.food || "";
+    return "";
+  }
+
+  function saleTitle(districtName, venueName) {
+    if (venueName === "Больница") return "Больница";
+    return shopTitle(districtName, venueName);
+  }
+
+  function venueTravelName(districtName, venueName) {
+    var named = shopTitle(districtName, venueName);
+    if (!named) return venueName;
+    if (venueName === ALCO_SPOT) return "Алкогольный магазин «" + named + "»";
+    return "Продуктовый магазин «" + named + "»";
+  }
+
+  function venueHereName(districtName, venueName) {
+    return shopTitle(districtName, venueName) || venueName;
+  }
+
   function venueEntry(districtName, venueName) {
     var district = districtByName(districtName);
     if (!district) return null;
@@ -768,7 +1275,13 @@
   }
 
   function readTestState() {
-    var saved = { location: HOME_PLACE, spot: "", energy: 100, energyAt: Date.now(), money: 0, workHours: 0, workStarted: 0, workEnergy: 0 };
+    var now = Date.now();
+    var saved = {
+      location: HOME_PLACE, spot: "", energy: 100, energyAt: now, money: 0, workHours: 0, workStarted: 0, workEnergy: 0,
+      hp: 100, hpAt: now, withdrawalAt: now, withdrawal: 0, moodTenths: 0, drunkTenths: 0, drunkAt: now,
+      inventory: {}, opened: {}, openId: "", openMl: 0, openPrice: 0, workMood: 0, drinkLog: [],
+      dead: false, deathFee: 0, seenAt: now, inApp: false
+    };
     try {
       var oldPlace = localStorage.getItem(TEST_PLACE_KEY);
       if (placeAllowed(oldPlace)) saved.location = oldPlace;
@@ -783,6 +1296,23 @@
         if (Number.isInteger(Number(data.workHours)) && Number(data.workHours) >= 1 && Number(data.workHours) <= 8) saved.workHours = Number(data.workHours);
         if (Number.isFinite(Number(data.workStarted))) saved.workStarted = Number(data.workStarted);
         if (Number.isFinite(Number(data.workEnergy))) saved.workEnergy = Number(data.workEnergy);
+        if (Number.isFinite(Number(data.hp))) saved.hp = Number(data.hp);
+        if (Number.isFinite(Number(data.hpAt))) saved.hpAt = Number(data.hpAt);
+        if (Number.isFinite(Number(data.withdrawalAt))) saved.withdrawalAt = Number(data.withdrawalAt);
+        if (Number.isFinite(Number(data.withdrawal))) saved.withdrawal = Number(data.withdrawal);
+        else saved.withdrawal = withdrawalTenths(saved.withdrawalAt, now) / 10;
+        if (Number.isFinite(Number(data.moodTenths))) saved.moodTenths = Number(data.moodTenths);
+        if (Number.isFinite(Number(data.drunkTenths))) saved.drunkTenths = Number(data.drunkTenths);
+        if (Number.isFinite(Number(data.drunkAt))) saved.drunkAt = Number(data.drunkAt);
+        else saved.drunkAt = saved.withdrawalAt;
+        if (data.inventory && typeof data.inventory === "object") saved.inventory = data.inventory;
+        saved.opened = readOpened(data);
+        if (Number.isFinite(Number(data.workMood))) saved.workMood = Number(data.workMood);
+        if (Array.isArray(data.drinkLog)) saved.drinkLog = data.drinkLog;
+        if (data.dead) saved.dead = true;
+        if (Number.isFinite(Number(data.deathFee))) saved.deathFee = Number(data.deathFee);
+        if (Number.isFinite(Number(data.seenAt))) saved.seenAt = Number(data.seenAt);
+        saved.inApp = !!data.inApp;
       }
     } catch (error) { /* хранилище недоступно */ }
     return saved;
@@ -790,10 +1320,12 @@
 
   function saveTestState() {
     var power = settledPower();
+    var vitals = commitVitals();
     if (!state.workHours) {
       state.energy = power.energy;
       state.energyAt = power.energyAt;
     }
+    state.seenAt = Date.now();
     try {
       localStorage.setItem(TEST_PLACE_KEY, state.location);
       localStorage.setItem(TEST_STATE_KEY, JSON.stringify({
@@ -804,7 +1336,22 @@
         money: state.money,
         workHours: state.workHours,
         workStarted: state.workStarted,
-        workEnergy: state.workEnergy
+        workEnergy: state.workEnergy,
+        hp: vitals.hp,
+        hpAt: vitals.hpAt,
+        withdrawalAt: vitals.withdrawalAt,
+        withdrawal: vitals.withdrawalTenths / 10,
+        moodTenths: vitals.moodTenths,
+        drunkTenths: vitals.drunkTenths,
+        drunkAt: vitals.drunkAt,
+        inventory: state.inventory,
+        opened: state.opened,
+        workMood: state.workMood,
+        drinkLog: pruneDrinkLog(nowMs()),
+        dead: state.dead,
+        deathFee: state.deathFee,
+        seenAt: state.seenAt,
+        inApp: state.inApp && !document.hidden
       }));
     } catch (error) { /* хранилище недоступно */ }
   }
@@ -824,10 +1371,31 @@
     state.workStarted = state.workHours ? Number(data.workStarted) || 0 : 0;
     state.workEnergy = state.workHours ? Number(data.workEnergy) || 0 : 0;
     if (state.workHours) state.energy = state.workEnergy;
+    if (Number.isFinite(Number(data.hp))) state.hp = Number(data.hp);
+    if (Number.isFinite(Number(data.hpMax)) && Number(data.hpMax) > 0) state.hpMax = Number(data.hpMax);
+    if (Number.isFinite(Number(data.hpAt))) state.hpAt = Number(data.hpAt);
+    if (Number.isFinite(Number(data.withdrawalAt))) state.withdrawalAt = Number(data.withdrawalAt);
+    if (Number.isFinite(Number(data.withdrawalTenths))) state.withdrawal = Number(data.withdrawalTenths) / 10;
+    if (Number.isFinite(Number(data.moodTenths))) state.moodTenths = Number(data.moodTenths);
+    if (Number.isFinite(Number(data.drunkTenths))) state.drunkTenths = Number(data.drunkTenths);
+    if (Number.isFinite(Number(data.drunkAt))) state.drunkAt = Number(data.drunkAt);
+    else state.drunkAt = state.withdrawalAt;
+    state.inventory = data.inventory && typeof data.inventory === "object" ? data.inventory : {};
+    state.opened = readOpened(data);
+    state.drinkLog = Array.isArray(data.drinkLog) ? data.drinkLog : [];
+    state.dead = !!data.dead;
+    state.deathFee = Number(data.deathFee) || 0;
+    state.seenAt = nowMs();
+    state.inApp = true;
+    if (!state.dead && Number(data.withdrawalTenths) <= 0) resetWithdrawalBar();
     render();
     renderWork();
     renderVenues();
     markHere();
+    if (!inventoryScreen.hidden) paintInventory();
+    if (!shopOverlay.hidden) paintShop();
+    if (state.dead) openDeath();
+    else closeDeath();
   }
 
   function postPlayer(body) {
@@ -890,17 +1458,19 @@
       btn.type = "button";
       btn.className = "venue-btn";
       btn.dataset.venue = entry[1];
-      btn.setAttribute("aria-label", entry[1]);
+      btn.setAttribute("aria-label", venueTravelName(state.location, entry[1]));
       if (entry[1] === state.spot) btn.classList.add("is-here");
       btn.innerHTML = badge(entry[0]);
       btn.addEventListener("click", function () {
         if (this.dataset.venue === "Завод" && state.spot === "Завод") openFactory();
+        else if (this.dataset.venue === "Больница" && state.spot === "Больница") openHospital();
+        else if ((this.dataset.venue === ALCO_SPOT || this.dataset.venue === FOOD_SPOT) && state.spot === this.dataset.venue) openShop();
         else openVenue(this.dataset.venue);
       });
       venueRail.appendChild(btn);
     }
     hereVenue.hidden = !state.spot;
-    hereVenue.textContent = state.spot || "";
+    hereVenue.textContent = state.spot ? venueHereName(state.location, state.spot) : "";
   }
 
   function openVenue(name) {
@@ -908,7 +1478,7 @@
     if (!entry || document.documentElement.classList.contains("needs-telegram")) return;
     chosenVenue = entry;
     venueToken += 1;
-    venueTitle.textContent = entry[1];
+    venueTitle.textContent = venueTravelName(state.location, entry[1]);
     venueIcon.innerHTML = badge(entry[0]);
     venueDesc.textContent = "";
     venueStatus.textContent = "";
@@ -942,6 +1512,7 @@
 
   function travel() {
     if (!chosenPlace || chosenPlace.name === state.location || goButton.disabled) return;
+    if (state.dead) return;
     if (state.workHours) {
       placeStatus.textContent = "Сейчас вы на работе.";
       return;
@@ -980,6 +1551,7 @@
 
   function moveToVenue() {
     if (!chosenVenue || venueGo.classList.contains("is-idle") || venueGo.disabled) return;
+    if (state.dead) return;
     if (state.workHours) {
       venueStatus.textContent = "Сейчас вы на работе.";
       return;
@@ -1103,7 +1675,7 @@
 
   function paintFactoryIdle() {
     factoryTotal.textContent = "+" + formatPay(factoryHours * 250);
-    factoryEnergyCost.textContent = "-" + (factoryHours * 10);
+    factoryEnergyCost.textContent = "-" + (factoryHours * FACTORY_ENERGY);
   }
 
   function showFactoryView() {
@@ -1117,8 +1689,258 @@
     renderWork();
   }
 
+  function modalBusy() {
+    return !overlay.hidden || !placeOverlay.hidden || !venueOverlay.hidden || !factoryOverlay.hidden || !energyOverlay.hidden || !hospitalOverlay.hidden || !deathOverlay.hidden || !shopOverlay.hidden || !itemOverlay.hidden || !statusOverlay.hidden;
+  }
+
+  function paintHospitalShop() {
+    if (!hospitalGrid) return;
+    hospitalGrid.textContent = "";
+    var item = ITEMS.enterosorb;
+    if (!item) return;
+    hospitalGrid.appendChild(paintTile(item, {
+      shop: true,
+      price: item.prices["Больница"],
+      onClick: function () { openItem({ id: "enterosorb", open: false, shop: true }); }
+    }));
+  }
+
+  function paintHospital(resetAmount) {
+    var vitals = settledVitals();
+    var missing = Math.max(0, state.hpMax - vitals.hp);
+    var healthy = missing <= 0;
+    hospitalHeal.hidden = healthy;
+    hospitalHealthy.hidden = !healthy;
+    hospitalSum.hidden = healthy;
+    hospitalHealBtn.classList.toggle("is-idle", healthy);
+    hospitalHealBtn.disabled = healthy;
+    paintHospitalShop();
+    if (healthy) return;
+    if (resetAmount || healAmount < 1 || healAmount > missing) healAmount = 1;
+    healRange.min = "1";
+    healRange.max = String(missing);
+    healRange.value = String(healAmount);
+    healMaxEl.textContent = String(missing);
+    healValue.textContent = String(healAmount);
+    healMinus.disabled = healAmount <= 1;
+    healPlus.disabled = healAmount >= missing;
+    hospitalHpGain.textContent = "+" + healAmount + " хп";
+    hospitalCost.textContent = "-" + (healAmount * HEAL_PRICE) + "$";
+  }
+
+  function setHealAmount(next) {
+    var missing = Math.max(0, state.hpMax - settledVitals().hp);
+    if (missing <= 0) return;
+    healAmount = Math.max(1, Math.min(missing, next));
+    paintHospital(false);
+  }
+
+  function openHospital() {
+    if (state.dead || state.spot !== "Больница" || document.documentElement.classList.contains("needs-telegram")) return;
+    hospitalToken += 1;
+    hospitalStatus.textContent = "";
+    hospitalHealBtn.disabled = false;
+    paintHospital(true);
+    hospitalOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { hospitalOverlay.classList.add("is-shown"); });
+    closeHospital.focus();
+  }
+
+  function closeHospitalModal(immediate) {
+    var token = hospitalToken + 1;
+    hospitalToken = token;
+    hospitalOverlay.classList.remove("is-shown");
+    if (immediate) {
+      hospitalOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+      return;
+    }
+    window.setTimeout(function () {
+      if (token !== hospitalToken) return;
+      hospitalOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+    }, 280);
+  }
+
+  function applyLocalDeath() {
+    if (state.dead) return;
+    var vitals = commitVitals();
+    if (vitals.hp > 0) return;
+    var work = workProgress(nowMs());
+    if (work) {
+      state.money += work.earnedCents / 100;
+      state.workHours = 0;
+      state.workStarted = 0;
+      state.workEnergy = 0;
+      state.workMood = 0;
+    }
+    var power = settledPower();
+    if (power.energy < 0) {
+      state.energy = 0;
+      state.energyAt = nowMs();
+    }
+    state.hp = 0;
+    state.dead = true;
+    state.withdrawal = 100;
+    state.drunkTenths = 0;
+    state.drunkAt = nowMs();
+    if (state.money >= DEATH_FEE) {
+      state.money -= DEATH_FEE;
+      state.deathFee = DEATH_FEE * 100;
+    } else {
+      state.deathFee = 0;
+    }
+    saveTestState();
+    render();
+    renderWork();
+    openDeath();
+  }
+
+  function noteDeath() {
+    if (state.dead) {
+      openDeath();
+      return;
+    }
+    if (localTester()) {
+      applyLocalDeath();
+      return;
+    }
+    if (deathSyncing || !telegramUser()) return;
+    deathSyncing = true;
+    postPlayer({ presence: true }).then(function (result) {
+      deathSyncing = false;
+      if (result.ok) applyPlayer(result.data);
+    });
+  }
+
+  function openDeath() {
+    if (!deathOverlay || !state.dead) return;
+    respawnCost.hidden = !(state.deathFee >= DEATH_FEE * 100);
+    deathOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { deathOverlay.classList.add("is-shown"); });
+    respawnButton.focus();
+  }
+
+  function closeDeath() {
+    if (!deathOverlay || deathOverlay.hidden) return;
+    deathOverlay.classList.remove("is-shown");
+    deathOverlay.hidden = true;
+    if (!modalBusy()) document.body.classList.remove("modal-open");
+  }
+
+  function respawnNow() {
+    if (!state.dead || respawnButton.disabled) return;
+    respawnButton.disabled = true;
+    var finish = function (ok) {
+      respawnButton.disabled = false;
+      if (!ok) return;
+      closeDeath();
+      showPage("home");
+      renderVenues();
+      markHere();
+    };
+    if (localTester()) {
+      state.dead = false;
+      state.deathFee = 0;
+      state.hp = 1;
+      state.hpAt = nowMs();
+      state.withdrawalAt = nowMs();
+      state.withdrawal = RESPAWN_WITHDRAWAL;
+      state.drunkTenths = 0;
+      state.drunkAt = nowMs();
+      if (settledPower().energy < 0) {
+        state.energy = 0;
+        state.energyAt = nowMs();
+      }
+      state.location = HOME_PLACE;
+      state.spot = "Больница";
+      state.workHours = 0;
+      state.workStarted = 0;
+      state.workEnergy = 0;
+      state.workMood = 0;
+      saveTestState();
+      render();
+      finish(true);
+      return;
+    }
+    postPlayer({ respawn: true }).then(function (result) {
+      if (result.ok) {
+        applyPlayer(result.data);
+      }
+      finish(result.ok);
+    });
+  }
+
+  function healNow() {
+    if (state.dead || hospitalHealBtn.disabled || hospitalHealBtn.classList.contains("is-idle")) return;
+    var amount = healAmount;
+    var cost = amount * HEAL_PRICE;
+    hospitalHealBtn.disabled = true;
+    hospitalStatus.textContent = "";
+    var finish = function (ok, error) {
+      hospitalHealBtn.disabled = false;
+      if (!ok) {
+        hospitalStatus.textContent = error === "funds" ? "Не хватает денег." : "Не удалось вылечиться.";
+        paintHospital(false);
+        return;
+      }
+      paintHospital(true);
+    };
+    if (localTester()) {
+      commitVitals();
+      if (state.money < cost) {
+        finish(false, "funds");
+        return;
+      }
+      state.money -= cost;
+      state.hp = Math.min(state.hpMax, state.hp + amount);
+      if (state.hp >= state.hpMax) state.hpAt = nowMs();
+      saveTestState();
+      render();
+      finish(true);
+      return;
+    }
+    postPlayer({ heal: amount }).then(function (result) {
+      if (result.ok) applyPlayer(result.data);
+      finish(result.ok, result.error);
+    });
+  }
+
+  function sendPresence(away) {
+    if (localTester() || !telegramUser()) return;
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (!tg) return;
+    fetch(PLAYER_URL, {
+      method: "POST",
+      cache: "no-store",
+      keepalive: true,
+      headers: {
+        "content-type": "application/json",
+        "x-telegram-init-data": tg.initData
+      },
+      body: JSON.stringify(away ? { away: true } : { presence: true })
+    }).then(function (response) {
+      if (!response.ok || away) return null;
+      return response.json();
+    }).then(function (data) {
+      if (data) applyPlayer(data);
+    }).catch(function () {});
+  }
+
+  function startPresence() {
+    if (presenceTimer) window.clearInterval(presenceTimer);
+    presenceTimer = window.setInterval(function () {
+      if (document.hidden || state.dead) return;
+      state.seenAt = nowMs();
+      state.inApp = true;
+      sendPresence(false);
+    }, PRESENCE_MS);
+  }
+
   function openFactory() {
-    if (state.spot !== "Завод" || document.documentElement.classList.contains("needs-telegram")) return;
+    if (state.dead || state.spot !== "Завод" || document.documentElement.classList.contains("needs-telegram")) return;
     factoryToken += 1;
     factoryStatus.textContent = "";
     factoryStart.disabled = false;
@@ -1161,11 +1983,13 @@
 
   function applyLocalWorkStart(hours) {
     var power = settledPower();
+    commitVitals();
     state.workEnergy = power.energy;
     state.energy = power.energy;
     state.energyAt = nowMs();
     state.workHours = hours;
     state.workStarted = nowMs();
+    state.workMood = 0;
     saveTestState();
     render();
     renderWork();
@@ -1174,12 +1998,14 @@
   function applyLocalWorkFinish() {
     var work = workProgress(nowMs());
     var power = settledPower();
+    commitVitals();
     if (work) state.money += work.earnedCents / 100;
     state.energy = power.energy;
     state.energyAt = work && work.done ? power.energyAt : nowMs();
     state.workHours = 0;
     state.workStarted = 0;
     state.workEnergy = 0;
+    state.workMood = 0;
     saveTestState();
     render();
     renderWork();
@@ -1188,7 +2014,7 @@
   function startFactory() {
     if (state.workHours || factoryStart.disabled) return;
     if (state.spot !== "Завод") return;
-    if (settledPower().energy < factoryHours * 10) {
+    if (settledPower().energy < factoryHours * FACTORY_ENERGY) {
       openEnergyModal();
       return;
     }
@@ -1248,6 +2074,15 @@
   energyOverlay.addEventListener("click", function (event) {
     if (event.target === energyOverlay) closeEnergyModal();
   });
+  closeHospital.addEventListener("click", function () { closeHospitalModal(false); });
+  hospitalOverlay.addEventListener("click", function (event) {
+    if (event.target === hospitalOverlay) closeHospitalModal(false);
+  });
+  healRange.addEventListener("input", function () { setHealAmount(Number(healRange.value)); });
+  healMinus.addEventListener("click", function () { setHealAmount(healAmount - 1); });
+  healPlus.addEventListener("click", function () { setHealAmount(healAmount + 1); });
+  hospitalHealBtn.addEventListener("click", healNow);
+  respawnButton.addEventListener("click", respawnNow);
 
   closePlace.addEventListener("click", function () { closePlaceModal(false); });
   placeOverlay.addEventListener("click", function (event) {
@@ -1261,8 +2096,662 @@
   venueGo.addEventListener("click", moveToVenue);
   hereVenue.addEventListener("click", function () {
     if (state.spot === "Завод") openFactory();
+    else if (state.spot === "Больница") openHospital();
+    else if (state.spot === ALCO_SPOT || state.spot === FOOD_SPOT) openShop();
     else openVenue(state.spot);
   });
+
+  function rarityOf(item) {
+    return RARITY_META[item.rarity] || RARITY_META["обычный"];
+  }
+
+  function volumeText(ml) {
+    if (ml > 1000) return (ml / 1000).toFixed(2) + "л";
+    if (ml === 1000) return "1л";
+    if (ml === 500) return "0.5л";
+    if (ml === 250) return "0.25л";
+    if (ml === 900) return "0.9л";
+    if (ml === 2000) return "2л";
+    return ml + "мл";
+  }
+
+  function leftText(ml) {
+    if (ml > 1000) return (ml / 1000).toFixed(2) + "л";
+    return ml + "мл";
+  }
+
+  function fillSort(select, values) {
+    var current = select.value;
+    select.textContent = "";
+    var all = document.createElement("option");
+    all.value = "";
+    all.textContent = "Все";
+    select.appendChild(all);
+    for (var i = 0; i < values.length; i++) {
+      var option = document.createElement("option");
+      option.value = values[i];
+      option.textContent = values[i];
+      select.appendChild(option);
+    }
+    select.value = current;
+    if (select.value !== current) select.value = "";
+  }
+
+  function itemTypes() {
+    var seen = {};
+    var list = [];
+    for (var id in ITEMS) {
+      if (!seen[ITEMS[id].type]) {
+        seen[ITEMS[id].type] = true;
+        list.push(ITEMS[id].type);
+      }
+    }
+    return list;
+  }
+
+  function itemRarities() {
+    return ["легендарный", "великолепный", "очень хороший", "хороший", "средний", "обычный"];
+  }
+
+  function matchesSort(item, typeValue, rarityValue) {
+    if (typeValue && item.type !== typeValue) return false;
+    if (rarityValue && item.rarity !== rarityValue) return false;
+    return true;
+  }
+
+  function paintTile(item, extra) {
+    var rarity = rarityOf(item);
+    var button = document.createElement("button");
+    button.type = "button";
+    button.style.background = "color-mix(in srgb, " + rarity.color + " 28%, transparent)";
+    button.style.borderColor = "color-mix(in srgb, " + rarity.color + " 48%, transparent)";
+    var img = document.createElement("img");
+    img.src = encodeURI("img/" + item.file);
+    img.alt = item.name;
+    img.draggable = false;
+    button.appendChild(img);
+    var vol = document.createElement("span");
+    vol.className = "inv-vol";
+    vol.textContent = extra.open ? leftText(extra.ml) : (item.size || volumeText(item.ml));
+    button.appendChild(vol);
+    if (extra.shop || extra.inv) {
+      button.classList.add("is-shop");
+      if (extra.inv && extra.open) {
+        button.classList.add("is-open");
+        var open = document.createElement("span");
+        open.className = "inv-open";
+        open.textContent = "Открыто";
+        button.appendChild(open);
+      }
+      if (extra.shop) {
+        var shopPrice = document.createElement("span");
+        shopPrice.className = "inv-price";
+        shopPrice.textContent = extra.price + "$";
+        button.appendChild(shopPrice);
+      }
+      var shopNameEl = document.createElement("span");
+      shopNameEl.className = "inv-name";
+      shopNameEl.textContent = item.name;
+      button.appendChild(shopNameEl);
+      if (extra.inv && extra.count) {
+        var qty = document.createElement("span");
+        qty.className = "inv-qty";
+        qty.textContent = String(extra.count);
+        button.appendChild(qty);
+      }
+    }
+    button.addEventListener("click", extra.onClick);
+    return button;
+  }
+
+  function readOpened(data) {
+    var out = {};
+    var raw = data && data.opened && typeof data.opened === "object" ? data.opened : null;
+    if (raw) {
+      for (var id in ITEMS) {
+        var row = raw[id];
+        var ml = row && Math.floor(Number(row.ml) || 0);
+        var price = row && Math.floor(Number(row.price) || 0);
+        if (ml > 0) out[id] = { ml: ml, price: Math.max(0, price) };
+      }
+    }
+    if (!Object.keys(out).length && data && ITEMS[data.openId] && Math.floor(Number(data.openMl) || 0) > 0) {
+      out[data.openId] = { ml: Math.floor(Number(data.openMl)), price: Math.max(0, Math.floor(Number(data.openPrice) || 0)) };
+    }
+    return out;
+  }
+
+  function openMlOf(id) {
+    var bottle = state.opened && state.opened[id];
+    return bottle ? Math.max(0, Math.floor(Number(bottle.ml) || 0)) : 0;
+  }
+
+  function ownedIds() {
+    var ids = [];
+    for (var openId in state.opened) {
+      if (ITEMS[openId] && openMlOf(openId) > 0) ids.push(openId);
+    }
+    for (var id in ITEMS) {
+      if (state.inventory[id] && state.inventory[id].n) ids.push(id);
+    }
+    return ids;
+  }
+
+  function ownedTypes() {
+    var seen = {};
+    var list = [];
+    var ids = ownedIds();
+    for (var i = 0; i < ids.length; i++) {
+      var type = ITEMS[ids[i]].type;
+      if (!seen[type]) {
+        seen[type] = true;
+        list.push(type);
+      }
+    }
+    return list;
+  }
+
+  function ownedRarities() {
+    var seen = {};
+    var ids = ownedIds();
+    for (var i = 0; i < ids.length; i++) seen[ITEMS[ids[i]].rarity] = true;
+    return itemRarities().filter(function (rarity) { return seen[rarity]; });
+  }
+
+  function pruneDrinkLog(now) {
+    var list = Array.isArray(state.drinkLog) ? state.drinkLog : [];
+    var out = [];
+    var hourMs = 60 * 60 * MINUTE_MS;
+    for (var i = 0; i < list.length; i++) {
+      var at = Number(list[i] && list[i].t);
+      var ml = Number(list[i] && list[i].ml);
+      if (!Number.isFinite(at) || !Number.isFinite(ml) || ml <= 0) continue;
+      if (now - at >= hourMs) continue;
+      out.push({ t: at, ml: Math.floor(ml) });
+    }
+    state.drinkLog = out;
+    return out;
+  }
+
+  function drinkLogMl() {
+    var log = pruneDrinkLog(nowMs());
+    var sum = 0;
+    for (var i = 0; i < log.length; i++) sum += log[i].ml;
+    return sum;
+  }
+
+  function inventoryPrice(id, open) {
+    if (open) return Math.max(0, Number(state.opened[id] && state.opened[id].price) || 0);
+    var pack = state.inventory[id];
+    return Math.max(0, Number(pack && pack.price) || 0);
+  }
+
+  function paintInventory() {
+    fillSort(invTypeSort, ownedTypes());
+    fillSort(invRaritySort, ownedRarities());
+    invGrid.textContent = "";
+    var tiles = [];
+    for (var openId in state.opened) {
+      if (!ITEMS[openId] || openMlOf(openId) <= 0) continue;
+      if (!matchesSort(ITEMS[openId], invTypeSort.value, invRaritySort.value)) continue;
+      tiles.push({ id: openId, open: true, price: inventoryPrice(openId, true) });
+    }
+    for (var id in ITEMS) {
+      var pack = state.inventory[id];
+      if (!pack || !pack.n) continue;
+      if (!matchesSort(ITEMS[id], invTypeSort.value, invRaritySort.value)) continue;
+      tiles.push({ id: id, open: false, count: pack.n, price: inventoryPrice(id, false) });
+    }
+    tiles.sort(function (a, b) {
+      var rank = rarityOf(ITEMS[a.id]).rank - rarityOf(ITEMS[b.id]).rank;
+      if (rank) return rank;
+      if (b.price !== a.price) return b.price - a.price;
+      if (a.open !== b.open) return a.open ? -1 : 1;
+      return a.id < b.id ? -1 : 1;
+    });
+    for (var i = 0; i < tiles.length; i++) {
+      var tile = tiles[i];
+      invGrid.appendChild(paintTile(ITEMS[tile.id], {
+        inv: true,
+        open: tile.open,
+        ml: tile.open ? openMlOf(tile.id) : ITEMS[tile.id].ml,
+        count: tile.open ? 0 : tile.count,
+        onClick: (function (itemId, opened) {
+          return function () { openItem({ id: itemId, open: opened, shop: false }); };
+        })(tile.id, tile.open)
+      }));
+    }
+    invEmpty.hidden = tiles.length > 0;
+  }
+
+  function shopStock() {
+    var name = shopTitle(state.location, state.spot);
+    var list = [];
+    if (!name) return list;
+    for (var id in ITEMS) {
+      if (ITEMS[id].prices[name] != null) list.push(id);
+    }
+    return list;
+  }
+
+  function shopTypes(stock) {
+    var seen = {};
+    var list = [];
+    for (var i = 0; i < stock.length; i++) {
+      var type = ITEMS[stock[i]].type;
+      if (!seen[type]) {
+        seen[type] = true;
+        list.push(type);
+      }
+    }
+    return list;
+  }
+
+  function shopRarities(stock) {
+    var seen = {};
+    for (var i = 0; i < stock.length; i++) seen[ITEMS[stock[i]].rarity] = true;
+    return itemRarities().filter(function (rarity) { return seen[rarity]; });
+  }
+
+  function paintShop() {
+    var stock = shopStock();
+    var name = shopTitle(state.location, state.spot);
+    stock.sort(function (a, b) {
+      var rank = rarityOf(ITEMS[a]).rank - rarityOf(ITEMS[b]).rank;
+      if (rank) return rank;
+      return ITEMS[b].prices[name] - ITEMS[a].prices[name];
+    });
+    fillSort(shopTypeSort, shopTypes(stock));
+    fillSort(shopRaritySort, shopRarities(stock));
+    shopGrid.textContent = "";
+    for (var i = 0; i < stock.length; i++) {
+      var id = stock[i];
+      var item = ITEMS[id];
+      if (!matchesSort(item, shopTypeSort.value, shopRaritySort.value)) continue;
+      shopGrid.appendChild(paintTile(item, {
+        shop: true,
+        price: item.prices[name],
+        onClick: (function (itemId) {
+          return function () { openItem({ id: itemId, open: false, shop: true }); };
+        })(id)
+      }));
+    }
+  }
+
+  function drinkEffects(item, ml) {
+    var pure = ml * (item.abv || 0) / 100;
+    return {
+      mood: item.mood * (ml / item.moodMl),
+      energy: (function (value) {
+        var sign = value < 0 ? -1 : 1;
+        return sign * Math.round(Math.abs(value));
+      })(item.energy * (ml / item.energyMl)),
+      withdrawal: pure / PURE_WITHDRAWAL_ML * 100,
+      drunk: pure / 3
+    };
+  }
+
+  function effectValueText(value, digits, suffix) {
+    var amount = Number(value) || 0;
+    var text = digits == null ? String(Math.abs(amount)) : Math.abs(amount).toFixed(digits);
+    if (digits != null) text = text.replace(/\.0$/, "");
+    if (amount > 0) return "+" + text + suffix;
+    if (amount < 0) return "-" + text + suffix;
+    return "0" + suffix;
+  }
+
+  function effectTone(kind, value) {
+    var amount = Number(value) || 0;
+    if (!amount) return "zero";
+    if (kind === "withdrawal" || kind === "drunk") return amount < 0 ? "good" : "bad";
+    return amount > 0 ? "good" : "bad";
+  }
+
+  function effectLines(item, ml) {
+    if (item.medicine) return [{ label: "Опьянение", value: -item.drunkReduce, digits: 0, suffix: "%", kind: "drunk" }];
+    var effect = drinkEffects(item, ml);
+    var lines = [];
+    if (item.abv) lines.push({ label: "Ломка", value: -effect.withdrawal, digits: 1, suffix: "%", kind: "withdrawal" });
+    lines.push({ label: "Настроение", value: effect.mood, digits: 1, suffix: "%", kind: "mood" });
+    lines.push({ label: "Энергия", value: effect.energy, digits: null, suffix: "", kind: "energy" });
+    if (item.abv) lines.push({ label: "Опьянение", value: effect.drunk, digits: 1, suffix: "%", kind: "drunk" });
+    return lines;
+  }
+
+  function paintItem() {
+    if (!itemView) return;
+    var item = ITEMS[itemView.id];
+    if (!item) return;
+    var rarity = rarityOf(item);
+    var left = itemView.shop ? item.ml : (itemView.open ? openMlOf(itemView.id) : item.ml);
+    itemTitle.textContent = item.name;
+    itemImage.src = encodeURI("img/" + item.file);
+    itemImage.alt = item.name;
+    itemPrize.style.setProperty("--glow", rarity.color);
+    itemRarity.textContent = rarity.label;
+    itemRarity.style.color = rarity.color;
+    itemType.textContent = "Тип: " + item.type;
+    itemLeft.hidden = itemView.shop;
+    if (!itemView.shop) itemLeft.textContent = item.size || leftText(left);
+    itemPrice.hidden = !itemView.shop;
+    if (itemView.shop) itemPrice.textContent = "Цена: " + item.prices[saleTitle(state.location, state.spot)] + "$";
+    var whole = !!item.whole || itemView.shop || !!item.medicine;
+    itemDrink.hidden = whole || itemView.shop;
+    if (!whole && !itemView.shop) {
+      var max = Math.max(50, Math.floor(left / 50) * 50);
+      if (left < 50) max = left;
+      if (drinkMl < 50 && left >= 50) drinkMl = 50;
+      if (drinkMl > max) drinkMl = max;
+      drinkRange.min = String(left < 50 ? left : 50);
+      drinkRange.max = String(max);
+      drinkRange.step = left < 50 ? "1" : "50";
+      drinkRange.value = String(drinkMl);
+      drinkMin.textContent = drinkRange.min + " мл";
+      drinkMax.textContent = max + " мл";
+      drinkValue.textContent = drinkMl + " мл";
+      drinkMinus.disabled = drinkMl <= Number(drinkRange.min);
+      drinkPlus.disabled = drinkMl >= max;
+    } else {
+      drinkMl = left;
+    }
+    var lines = effectLines(item, itemView.shop || item.whole ? item.ml : drinkMl);
+    itemEffects.textContent = "";
+    for (var i = 0; i < lines.length; i++) {
+      var li = document.createElement("li");
+      var value = document.createElement("span");
+      li.appendChild(document.createTextNode(lines[i].label + ": "));
+      value.className = "item-effect-" + effectTone(lines[i].kind, lines[i].value);
+      value.textContent = effectValueText(lines[i].value, lines[i].digits, lines[i].suffix);
+      li.appendChild(value);
+      itemEffects.appendChild(li);
+    }
+    itemAction.textContent = itemView.shop ? "Купить" : (item.medicine ? "Принять" : "Выпить");
+    var medicineBlocked = !itemView.shop && !!item.medicine && drunkDegree(settledVitals().drunkTenths) < 2;
+    itemAction.classList.toggle("is-idle", medicineBlocked);
+    itemAction.disabled = medicineBlocked;
+    if (medicineBlocked) itemStatus.textContent = "Принять можно только при 2 степени опьянения и выше.";
+  }
+
+  function openItem(view) {
+    itemView = view;
+    itemToken += 1;
+    itemStatus.textContent = "";
+    drinkMl = 50;
+    paintItem();
+    itemOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { itemOverlay.classList.add("is-shown"); });
+    closeItem.focus();
+  }
+
+  function closeItemModal(immediate) {
+    var token = itemToken + 1;
+    itemToken = token;
+    itemOverlay.classList.remove("is-shown");
+    if (immediate) {
+      itemOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+      return;
+    }
+    window.setTimeout(function () {
+      if (token !== itemToken) return;
+      itemOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+    }, 280);
+  }
+
+  function applyLocalDrink(itemId, ml, fromOpen) {
+    var item = ITEMS[itemId];
+    commitVitals();
+    var power = settledPower();
+    state.energy = power.energy;
+    state.energyAt = power.energyAt;
+    var effect = drinkEffects(item, ml);
+    state.moodTenths = clampMood(state.moodTenths + Math.round(effect.mood * 10));
+    state.drunkTenths = Math.max(0, Math.round(state.drunkTenths + effect.drunk * 10));
+    state.drunkAt = nowMs();
+    state.withdrawal = Math.max(0, state.withdrawal - effect.withdrawal);
+    state.withdrawalAt = nowMs();
+    var energy = power.energy + effect.energy;
+    if (energy > state.energyMax) energy = state.energyMax;
+    if (state.workHours) {
+      state.workEnergy += energy - power.energy;
+      state.energy = energy;
+    } else {
+      state.energy = energy;
+      if (energy < 0 || energy >= state.energyMax) state.energyAt = nowMs();
+    }
+    if (energy < 0 || state.drunkTenths >= 1250) state.hpAt = nowMs();
+    if (fromOpen) {
+      var bottle = state.opened[itemId];
+      if (bottle) {
+        bottle.ml -= ml;
+        if (bottle.ml <= 0) delete state.opened[itemId];
+      }
+    } else {
+      var pack = state.inventory[itemId];
+      pack.n -= 1;
+      var price = pack.price || 0;
+      if (pack.n <= 0) delete state.inventory[itemId];
+      var left = item.ml - ml;
+      if (left > 0) state.opened[itemId] = { ml: left, price: price };
+    }
+    state.drinkLog = pruneDrinkLog(nowMs());
+    state.drinkLog.push({ t: nowMs(), ml: ml });
+    saveTestState();
+    render();
+    paintInventory();
+  }
+
+  function applyLocalMedicine(itemId) {
+    var item = ITEMS[itemId];
+    var pack = state.inventory[itemId];
+    if (!item || !item.medicine || !pack || pack.n < 1) return false;
+    commitVitals();
+    if (drunkDegree(state.drunkTenths) < 2) return false;
+    pack.n -= 1;
+    if (pack.n <= 0) delete state.inventory[itemId];
+    state.drunkTenths = Math.max(0, Math.round(state.drunkTenths - item.drunkReduce * 10));
+    state.drunkAt = nowMs();
+    saveTestState();
+    render();
+    paintInventory();
+    return true;
+  }
+
+  function useItem() {
+    if (!itemView || state.dead) return;
+    var item = ITEMS[itemView.id];
+    if (!item) return;
+    itemStatus.textContent = "";
+    if (itemView.shop) {
+      var price = item.prices[saleTitle(state.location, state.spot)];
+      if (price == null) return;
+      var finishBuy = function (ok, error) {
+        if (!ok) {
+          itemStatus.textContent = error === "funds" ? "Не хватает денег." : "Не удалось купить.";
+          return;
+        }
+        closeItemModal(true);
+        if (!hospitalOverlay.hidden) paintHospital(false);
+        else paintShop();
+      };
+      if (localTester()) {
+        if (state.money < price) {
+          finishBuy(false, "funds");
+          return;
+        }
+        state.money -= price;
+        var pack = state.inventory[itemView.id] || { n: 0, price: Math.round(price * 100) };
+        pack.n += 1;
+        pack.price = Math.round(price * 100);
+        state.inventory[itemView.id] = pack;
+        saveTestState();
+        render();
+        finishBuy(true);
+        return;
+      }
+      postPlayer({ buy: itemView.id }).then(function (result) {
+        if (result.ok) applyPlayer(result.data);
+        finishBuy(result.ok, result.error);
+      });
+      return;
+    }
+    if (item.medicine) {
+      var finishUse = function (ok, error) {
+        if (!ok) {
+          itemStatus.textContent = error === "drunk" ? "Принять можно только при 2 степени опьянения и выше." : "Не удалось принять.";
+          paintItem();
+          return;
+        }
+        closeItemModal(true);
+        paintInventory();
+      };
+      if (drunkDegree(settledVitals().drunkTenths) < 2) {
+        finishUse(false, "drunk");
+        return;
+      }
+      if (localTester()) {
+        finishUse(applyLocalMedicine(itemView.id), "drunk");
+        return;
+      }
+      postPlayer({ use: itemView.id }).then(function (result) {
+        if (result.ok) applyPlayer(result.data);
+        finishUse(result.ok, result.error);
+      });
+      return;
+    }
+    if (!itemView.open && openMlOf(itemView.id) > 0) {
+      itemStatus.textContent = "У вас уже есть открытая бутылка.";
+      return;
+    }
+    var ml = item.whole ? (itemView.open ? openMlOf(itemView.id) : item.ml) : drinkMl;
+    var finishDrink = function (ok, error) {
+      if (!ok) {
+        itemStatus.textContent = error === "opened" ? "У вас уже есть открытая бутылка." : error === "limit" ? "За игровой час можно выпить не больше 4 литров." : "Не удалось выпить.";
+        return;
+      }
+      closeItemModal(true);
+      paintInventory();
+    };
+    if (localTester()) {
+      if (drinkLogMl() + ml > DRINK_HOUR_ML) {
+        finishDrink(false, "limit");
+        return;
+      }
+      applyLocalDrink(itemView.id, ml, itemView.open);
+      finishDrink(true);
+      return;
+    }
+    postPlayer({ drink: itemView.id, ml: ml, open: itemView.open }).then(function (result) {
+      if (result.ok) applyPlayer(result.data);
+      finishDrink(result.ok, result.error);
+    });
+  }
+
+  function openShop() {
+    if (state.dead || (state.spot !== ALCO_SPOT && state.spot !== FOOD_SPOT)) return;
+    shopToken += 1;
+    shopTitleEl.textContent = "Магазин «" + shopTitle(state.location, state.spot) + "»";
+    shopTypeSort.value = "";
+    shopRaritySort.value = "";
+    paintShop();
+    shopOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { shopOverlay.classList.add("is-shown"); });
+    closeShop.focus();
+  }
+
+  function closeShopModal(immediate) {
+    var token = shopToken + 1;
+    shopToken = token;
+    shopOverlay.classList.remove("is-shown");
+    if (immediate) {
+      shopOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+      return;
+    }
+    window.setTimeout(function () {
+      if (token !== shopToken) return;
+      shopOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+    }, 280);
+  }
+
+  function paintStatus() {
+    var vitals = settledVitals();
+    statusWithdrawal.textContent = "Ломка: " + (vitals.withdrawalTenths / 10).toFixed(1) + "%";
+    var mood = vitals.moodTenths / 10;
+    moodBar.setAttribute("aria-valuenow", String(Math.round(mood)));
+    if (mood >= 0) {
+      moodFill.style.left = "50%";
+      moodFill.style.width = (mood / 2) + "%";
+      moodFill.style.background = "#48d484";
+    } else {
+      moodFill.style.left = (50 + mood / 2) + "%";
+      moodFill.style.width = (-mood / 2) + "%";
+      moodFill.style.background = "#ff7b7b";
+    }
+    var degree = drunkDegree(vitals.drunkTenths);
+    statusDrunk.textContent = "Опьянение: " + (vitals.drunkTenths / 10).toFixed(1) + "% (" + drunkLabel(degree) + ")";
+    statusDrunk.classList.toggle("status-drunk-hot", degree >= 5);
+  }
+
+  function openStatus() {
+    if (state.dead) return;
+    statusToken += 1;
+    paintStatus();
+    statusOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { statusOverlay.classList.add("is-shown"); });
+    closeStatus.focus();
+  }
+
+  function closeStatusModal(immediate) {
+    var token = statusToken + 1;
+    statusToken = token;
+    statusOverlay.classList.remove("is-shown");
+    if (immediate) {
+      statusOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+      return;
+    }
+    window.setTimeout(function () {
+      if (token !== statusToken) return;
+      statusOverlay.hidden = true;
+      if (!modalBusy()) document.body.classList.remove("modal-open");
+    }, 280);
+  }
+
+  function setDrinkMl(next) {
+    var min = Number(drinkRange.min) || 50;
+    var max = Number(drinkRange.max) || min;
+    var step = Number(drinkRange.step) || 50;
+    drinkMl = Math.max(min, Math.min(max, Math.round(next / step) * step));
+    paintItem();
+  }
+
+  closeShop.addEventListener("click", function () { closeShopModal(false); });
+  shopOverlay.addEventListener("click", function (event) {
+    if (event.target === shopOverlay) closeShopModal(false);
+  });
+  closeItem.addEventListener("click", function () { closeItemModal(false); });
+  itemOverlay.addEventListener("click", function (event) {
+    if (event.target === itemOverlay) closeItemModal(false);
+  });
+  closeStatus.addEventListener("click", function () { closeStatusModal(false); });
+  statusOverlay.addEventListener("click", function (event) {
+    if (event.target === statusOverlay) closeStatusModal(false);
+  });
+  itemAction.addEventListener("click", useItem);
+  drinkRange.addEventListener("input", function () { setDrinkMl(Number(drinkRange.value)); });
+  drinkMinus.addEventListener("click", function () { setDrinkMl(drinkMl - (Number(drinkRange.step) || 50)); });
+  drinkPlus.addEventListener("click", function () { setDrinkMl(drinkMl + (Number(drinkRange.step) || 50)); });
+  invTypeSort.addEventListener("change", paintInventory);
+  invRaritySort.addEventListener("change", paintInventory);
+  shopTypeSort.addEventListener("change", paintShop);
+  shopRaritySort.addEventListener("change", paintShop);
+  characterButton.addEventListener("click", openStatus);
 
   buildMarkers();
   if (localTester()) {
@@ -1276,6 +2765,36 @@
     state.workStarted = tester.workStarted;
     state.workEnergy = tester.workEnergy;
     if (state.workHours) state.energy = state.workEnergy;
+    state.hp = tester.hp;
+    state.hpAt = tester.hpAt;
+    state.withdrawalAt = tester.withdrawalAt;
+    state.withdrawal = tester.withdrawal;
+    state.moodTenths = tester.moodTenths;
+    state.drunkTenths = tester.drunkTenths;
+    state.drunkAt = tester.drunkAt;
+    state.inventory = tester.inventory || {};
+    state.opened = readOpened(tester);
+    state.workMood = tester.workMood || 0;
+    state.drinkLog = Array.isArray(tester.drinkLog) ? tester.drinkLog : [];
+    state.dead = tester.dead;
+    state.deathFee = tester.deathFee;
+    state.seenAt = tester.seenAt;
+    state.inApp = tester.inApp && Date.now() - tester.seenAt <= ONLINE_GRACE_MS;
+    if (!state.dead) {
+      var loaded = settledVitals();
+      state.hp = loaded.hp;
+      state.hpAt = loaded.hpAt;
+      state.withdrawalAt = loaded.withdrawalAt;
+      state.withdrawal = loaded.withdrawalTenths / 10;
+      state.moodTenths = loaded.moodTenths;
+      state.drunkTenths = loaded.drunkTenths;
+      state.drunkAt = loaded.drunkAt;
+      if (loaded.workMood != null) state.workMood = loaded.workMood;
+      if (loaded.hp <= 0) applyLocalDeath();
+    }
+    state.inApp = true;
+    state.seenAt = Date.now();
+    saveTestState();
   }
   markHere();
   renderVenues();
@@ -1289,6 +2808,24 @@
   renderClock();
   boot();
   window.setInterval(renderClock, 1000);
+  startPresence();
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      state.inApp = false;
+      if (localTester()) saveTestState();
+      else sendPresence(true);
+      return;
+    }
+    state.inApp = true;
+    state.seenAt = nowMs();
+    if (localTester()) saveTestState();
+    else sendPresence(false);
+  });
+  window.addEventListener("pagehide", function () {
+    state.inApp = false;
+    if (localTester()) saveTestState();
+    else sendPresence(true);
+  });
   paintThemeButtons();
   applyTheme();
 
@@ -1296,6 +2833,7 @@
     var urls = ["img/гг.PNG", "img/1ЛИЦО.png", "img/картасветл.jpeg", "img/карта темн.jpeg"];
     for (var key in ICONS) urls.push("img/" + ICONS[key]);
     for (var lightKey in ICONS_LIGHT) urls.push("img/" + ICONS_LIGHT[lightKey]);
+    for (var itemId in ITEMS) urls.push("img/" + ITEMS[itemId].file);
     return Promise.all(urls.map(function (url) {
       return new Promise(function (resolve) {
         var img = new Image();
@@ -1355,6 +2893,7 @@
       if (rest > 0) return new Promise(function (resolve) { window.setTimeout(resolve, rest); });
     }).then(function () {
       document.documentElement.classList.remove("is-booting");
+      if (state.dead) openDeath();
       if (!bootEl) return;
       bootEl.classList.add("is-done");
       window.setTimeout(function () { bootEl.hidden = true; }, 280);
