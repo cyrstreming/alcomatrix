@@ -15,10 +15,12 @@ const PLACES = [
 const AUTH_MAX_AGE = 7 * 24 * 60 * 60;
 const ENERGY_MAX = 100;
 const ENERGY_REGEN_MINUTES = 6;
+const FACTORY_REGEN_MINUTES = 90;
 const MOVE_COST = 3;
 const FACTORY_PAY = 250;
-const FACTORY_ENERGY = 2;
-const FACTORY_ENERGY_MINUTES = 30;
+const FACTORY_ENERGY = 5;
+const FACTORY_ENERGY_MINUTES = 12;
+const FACTORY_DRUNK_BLOCK = 3;
 const ENERGY_BLOCK_TENTHS = 250;
 const RESPAWN_WITHDRAWAL = 250;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -26,9 +28,10 @@ const HP_MAX = 100;
 const HP_REGEN_MINUTES = 10;
 const HP_DRAIN_ONLINE_MINUTES = 1;
 const HP_DRAIN_OFFLINE_MINUTES = 30;
-const WITHDRAWAL_HOURS = 36;
+const WITHDRAWAL_HOURS = 54;
 const WITHDRAWAL_FULL_MS = WITHDRAWAL_HOURS * HOUR_MS;
-const DEATH_FEE = 10000;
+const DEATH_FEE = 1000;
+const DEATH_FEE_BALANCE = 10000;
 const HEAL_PRICE = 500;
 const ONLINE_GRACE_MS = 90 * 1000;
 const HOSPITAL_PLACE = "Центральный район";
@@ -82,7 +85,7 @@ const ITEMS = {
   "svoja-1l": { name: "Своя водка 1л", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -7, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 4000, "Закуток": 2800, "Штопор": 3000 } },
   "svoja-05l": { name: "Своя водка 0.5л", type: "Водка", rarity: "обычный", ml: 500, abv: 40, mood: -7, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 2700, "Закуток": 1600, "Штопор": 1700 } },
   "bill-energy": { name: "Bill Energy 250мл", type: "Энергетик", rarity: "средний", ml: 250, abv: 0, mood: -8, moodMl: 250, energy: 35, energyMl: 250, whole: true, prices: { "У Дома": 800, "Квартал": 700, "На берегу": 900, "Матрица": 800 } },
-  "finlime-1l": { name: "Finlime 1л", type: "Водка", rarity: "обычный", ml: 1000, abv: 37.5, mood: -5, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 4800, "Штопор": 3800 } },
+  "finlime-1l": { name: "Finlime 1л", type: "Водка", rarity: "средний", ml: 1000, abv: 37.5, mood: -5, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 4800, "Штопор": 3800 } },
   "bug-1l": { name: "Буг-Литовск 1л", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -7, moodMl: 50, energy: -3, energyMl: 50, prices: { "Закуток": 3500 } },
   "popa-1l": { name: "Popa 1л", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -9, moodMl: 50, energy: -7, energyMl: 50, prices: { "Закуток": 1300, "Штопор": 1300 } },
   "popa-05l": { name: "Popa 0.5л", type: "Водка", rarity: "обычный", ml: 500, abv: 40, mood: -9, moodMl: 50, energy: -7, energyMl: 50, prices: { "Закуток": 800, "Штопор": 800 } },
@@ -290,24 +293,24 @@ function parseInv(raw) {
   return out;
 }
 
-function settleEnergyAfterDrunk(energy, energyAt, now, drunkStart, drunkClock, drunkNow) {
-  if (drunkDegree(drunkNow) >= 2) return settleEnergy(energy, energyAt, now, true);
+function settleEnergyAfterDrunk(energy, energyAt, now, drunkStart, drunkClock, drunkNow, regenMinutes) {
+  if (drunkDegree(drunkNow) >= 2) return settleEnergy(energy, energyAt, now, true, regenMinutes);
   var from = Number(energyAt);
   if (!Number.isFinite(from) || from <= 0 || from > now) from = now;
   if (drunkDegree(drunkLevelAt(drunkStart, drunkClock, from)) >= 2) {
     from = Math.max(from, drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS));
   }
-  return settleEnergy(energy, from, now, false);
+  return settleEnergy(energy, from, now, false, regenMinutes);
 }
 
-function settleEnergy(energy, energyAt, now, blockRegen) {
+function settleEnergy(energy, energyAt, now, blockRegen, regenMinutes) {
   var stored = Number(energy);
   var at = Number(energyAt);
   if (!Number.isFinite(stored)) stored = ENERGY_MAX;
   if (stored > ENERGY_MAX) stored = ENERGY_MAX;
   if (!Number.isFinite(at) || at <= 0 || at > now) at = now;
   if (blockRegen) return { energy: stored, energyAt: now };
-  var step = MINUTE_MS * ENERGY_REGEN_MINUTES;
+  var step = MINUTE_MS * (regenMinutes || ENERGY_REGEN_MINUTES);
   var gained = Math.floor((now - at) / step);
   if (gained < 0) gained = 0;
   var next = Math.min(ENERGY_MAX, stored + gained);
@@ -315,6 +318,11 @@ function settleEnergy(energy, energyAt, now, blockRegen) {
     energy: next,
     energyAt: next >= ENERGY_MAX ? now : at + gained * step
   };
+}
+
+function settleWorkPower(startEnergy, started, until, spent, drunkStart, drunkClock, drunkNow) {
+  var drained = startEnergy - spent;
+  return settleEnergyAfterDrunk(drained, started, until, drunkStart, drunkClock, drunkNow, FACTORY_REGEN_MINUTES);
 }
 
 function energyLevelAt(row, at) {
@@ -326,9 +334,10 @@ function energyLevelAt(row, at) {
   var drunkClock = drunkClockAt(row, at);
   var drunkNow = drunkLevelAt(drunkStart, drunkClock, at);
   if (!work) return settleEnergyAfterDrunk(startEnergy, row.energy_at, at, drunkStart, drunkClock, drunkNow).energy;
-  var energy = startEnergy - work.spent;
-  if (!work.done) return energy;
-  return settleEnergyAfterDrunk(energy, work.endAt, at, drunkStart, drunkClock, drunkNow).energy;
+  var workUntil = Math.min(at, work.endAt);
+  var workPower = settleWorkPower(startEnergy, work.started, workUntil, work.spent, drunkStart, drunkClock, drunkLevelAt(drunkStart, drunkClock, workUntil));
+  if (!work.done) return workPower.energy;
+  return settleEnergyAfterDrunk(workPower.energy, work.endAt, at, drunkStart, drunkClock, drunkNow).energy;
 }
 
 function nextEnergyChangeAt(row, t, now) {
@@ -336,10 +345,28 @@ function nextEnergyChangeAt(row, t, now) {
   var step = MINUTE_MS * ENERGY_REGEN_MINUTES;
   if (work && !work.done) {
     var drainStep = MINUTE_MS * FACTORY_ENERGY_MINUTES;
-    if (work.spent >= work.hours * FACTORY_ENERGY) return Math.min(now, work.endAt);
-    var nextSpend = work.started + (work.spent + 1) * drainStep;
+    var nextSpend = work.spent >= work.hours * FACTORY_ENERGY ? work.endAt : work.started + (work.spent + 1) * drainStep;
     if (nextSpend <= t) nextSpend = t + MINUTE_MS;
-    return Math.min(now, nextSpend, work.endAt);
+    var next = Math.min(now, nextSpend, work.endAt);
+    var drunkStart = clampDrunk(row && row.drunk);
+    var drunkClock = drunkClockAt(row, t);
+    var drunk = drunkLevelAt(drunkStart, drunkClock, t);
+    var energy = energyLevelAt(row, t);
+    if (energy != null && energy < ENERGY_MAX && drunkDegree(drunk) < 2) {
+      var from = work.started;
+      if (drunkDegree(drunkLevelAt(drunkStart, drunkClock, from)) >= 2) {
+        from = Math.max(from, drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS));
+      }
+      var regenStep = MINUTE_MS * FACTORY_REGEN_MINUTES;
+      var gained = Math.floor(Math.max(0, t - from) / regenStep);
+      var nextRegen = from + (gained + 1) * regenStep;
+      if (nextRegen <= t) nextRegen = t + regenStep;
+      if (nextRegen < next) next = nextRegen;
+    } else if (drunkDegree(drunk) >= 2) {
+      var below = drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS);
+      if (below > t && below < next) next = below;
+    }
+    return next;
   }
   var energy = energyLevelAt(row, t);
   if (energy == null || energy >= ENERGY_MAX) return now;
@@ -633,7 +660,7 @@ function applyDeath(settled, now) {
   if (settled.power.energy < 0) {
     settled.power = { energy: 0, energyAt: now };
   }
-  if (settled.money >= DEATH_FEE) {
+  if (settled.money > DEATH_FEE_BALANCE) {
     settled.money -= DEATH_FEE;
     settled.vitals.deathFee = DEATH_FEE;
   } else {
@@ -656,7 +683,7 @@ function applyFactoryMood(settled, row) {
   settled.workMood = settled.work ? paid : 0;
 }
 
-/* Пока смена идёт, энергия тратится по 2 за игровой час и не восстанавливается. Когда время вышло, смена закрывается сама и оплата начисляется. */
+/* Пока смена идёт, энергия тратится по 5 за игровой час и восстанавливается в 3 раза медленнее прежнего заводского темпа. Когда время вышло, смена закрывается сама и оплата начисляется. */
 function settlePlayer(row, now) {
   var money = Number(row && row.money);
   if (!Number.isFinite(money) || money < 0) money = 0;
@@ -671,11 +698,11 @@ function settlePlayer(row, now) {
   if (!work) {
     settled = { power: settleEnergyAfterDrunk(startEnergy, row && row.energy_at, now, drunkStart, drunkClock, drunkNow.drunk), work: null, money: money, workEnergy: 0, finished: false };
   } else {
-    var energy = startEnergy - work.spent;
+    var workPower = settleWorkPower(startEnergy, work.started, Math.min(now, work.endAt), work.spent, drunkStart, drunkClock, drunkLevelAt(drunkStart, drunkClock, Math.min(now, work.endAt)));
     if (!work.done) {
-      settled = { power: { energy: energy, energyAt: work.started }, work: work, money: money, workEnergy: startEnergy, finished: false };
+      settled = { power: workPower, work: work, money: money, workEnergy: startEnergy, finished: false };
     } else {
-      settled = { power: settleEnergyAfterDrunk(energy, work.endAt, now, drunkStart, drunkClock, drunkNow.drunk), work: null, money: money + work.earned, workEnergy: 0, finished: true };
+      settled = { power: settleEnergyAfterDrunk(workPower.energy, work.endAt, now, drunkStart, drunkClock, drunkNow.drunk), work: null, money: money + work.earned, workEnergy: 0, finished: true };
     }
   }
   settled.vitals = settleVitals(row, now, settled.power.energy);
@@ -830,6 +857,7 @@ async function startWork(env, user, hours) {
   var settled = await settleOpenShift(env, user, row, location, spot, now);
   if (blockedByDeath(settled)) return { error: "dead" };
   if (settled.work) return { error: "work" };
+  if (drunkDegree(settled.vitals.drunk) >= FACTORY_DRUNK_BLOCK) return { error: "drunk" };
   if (settled.power.energy < hours * FACTORY_ENERGY) return { error: "energy" };
   settled.power = { energy: settled.power.energy, energyAt: now };
   settled.workMood = 0;

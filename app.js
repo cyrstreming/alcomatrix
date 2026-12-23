@@ -11,15 +11,18 @@
   var MINUTE_MS = 10 * 1000;
   var MOVE_COST = 3;
   var REGEN_MINUTES = 6;
-  var FACTORY_ENERGY = 2;
-  var FACTORY_ENERGY_MINUTES = 30;
+  var FACTORY_REGEN_MINUTES = 90;
+  var FACTORY_ENERGY = 5;
+  var FACTORY_ENERGY_MINUTES = 12;
+  var FACTORY_DRUNK_BLOCK = 3;
   var ENERGY_BLOCK_TENTHS = 250;
   var RESPAWN_WITHDRAWAL = 25;
   var HP_REGEN_MINUTES = 10;
   var HP_DRAIN_ONLINE_MINUTES = 1;
   var HP_DRAIN_OFFLINE_MINUTES = 30;
-  var WITHDRAWAL_HOURS = 36;
-  var DEATH_FEE = 100;
+  var WITHDRAWAL_HOURS = 54;
+  var DEATH_FEE = 10;
+  var DEATH_FEE_BALANCE = 100;
   var HEAL_PRICE = 5;
   var ONLINE_GRACE_MS = 90 * 1000;
   var PRESENCE_MS = 60 * 1000;
@@ -49,7 +52,7 @@
     "svoja-1l": { name: "Своя водка 1л", file: "Своя водка 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -7, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 40, "Закуток": 28, "Штопор": 30 } },
     "svoja-05l": { name: "Своя водка 0.5л", file: "Своя водка 0.5л.png", type: "Водка", rarity: "обычный", ml: 500, abv: 40, mood: -7, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 27, "Закуток": 16, "Штопор": 17 } },
     "bill-energy": { name: "Bill Energy 250мл", file: "Bill Energy 250мл.png", type: "Энергетик", rarity: "средний", ml: 250, abv: 0, mood: -8, moodMl: 250, energy: 35, energyMl: 250, whole: true, prices: { "У Дома": 8, "Квартал": 7, "На берегу": 9, "Матрица": 8 } },
-    "finlime-1l": { name: "Finlime 1л", file: "Finlime 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 37.5, mood: -5, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 48, "Штопор": 38 } },
+    "finlime-1l": { name: "Finlime 1л", file: "Finlime 1л.png", type: "Водка", rarity: "средний", ml: 1000, abv: 37.5, mood: -5, moodMl: 50, energy: -5, energyMl: 50, prices: { "Декантер": 48, "Штопор": 38 } },
     "bug-1l": { name: "Буг-Литовск 1л", file: "Буг-Литовск 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -7, moodMl: 50, energy: -3, energyMl: 50, prices: { "Закуток": 35 } },
     "popa-1l": { name: "Popa 1л", file: "Popa 1л.png", type: "Водка", rarity: "обычный", ml: 1000, abv: 40, mood: -9, moodMl: 50, energy: -7, energyMl: 50, prices: { "Закуток": 13, "Штопор": 13 } },
     "popa-05l": { name: "Popa 0.5л", file: "Popa 0.5л.png", type: "Водка", rarity: "обычный", ml: 500, abv: 40, mood: -9, moodMl: 50, energy: -7, energyMl: 50, prices: { "Закуток": 8, "Штопор": 8 } },
@@ -216,6 +219,7 @@
   var itemImage = document.querySelector("#itemImage");
   var itemRarity = document.querySelector("#itemRarity");
   var itemType = document.querySelector("#itemType");
+  var itemAbv = document.querySelector("#itemAbv");
   var itemLeft = document.querySelector("#itemLeft");
   var itemPrice = document.querySelector("#itemPrice");
   var itemDrink = document.querySelector("#itemDrink");
@@ -311,7 +315,7 @@
     return Date.now() + skewMs;
   }
 
-  /* Энергия копится от отметки energyAt: 10 единиц за игровой час. На заводе тратится 2 за час, без восстановления. */
+  /* Энергия копится от отметки energyAt: 10 единиц за игровой час. На заводе тратится 5 за час и восстанавливается по 1 за 90 игровых минут. */
   function workProgress(now) {
     if (!state.workHours || !state.workStarted) return null;
     var planned = state.workHours * 60 * MINUTE_MS;
@@ -330,19 +334,9 @@
     };
   }
 
-  function settledPower() {
-    var now = nowMs();
-    var work = workProgress(now);
-    var step = MINUTE_MS * (state.regenMinutes || REGEN_MINUTES);
-    if (work && !work.done) {
-      return { energy: state.workEnergy - work.spent, energyAt: state.workStarted };
-    }
-    var base = state.energy;
-    var at = state.energyAt;
-    if (work && work.done) {
-      base = state.workEnergy - state.workHours * FACTORY_ENERGY;
-      at = work.endAt;
-    }
+  function regenPower(base, energyAt, now, regenMinutes) {
+    var step = MINUTE_MS * (regenMinutes || state.regenMinutes || REGEN_MINUTES);
+    var at = energyAt;
     var drunkNow = settledDrunk(now);
     if (drunkDegree(drunkNow.drunkTenths) >= 2) return { energy: base, energyAt: now };
     var drunkThen = drunkLevelAt(state.drunkTenths, drunkClockAt(now), at);
@@ -350,11 +344,30 @@
     var gained = Math.floor((now - at) / step);
     if (!Number.isFinite(gained) || gained < 0) gained = 0;
     var energy = Math.min(state.energyMax, base + gained);
-    var energyAt = energy >= state.energyMax ? now : at + gained * step;
-    return { energy: energy, energyAt: energyAt };
+    var nextAt = energy >= state.energyMax ? now : at + gained * step;
+    return { energy: energy, energyAt: nextAt };
   }
 
-  function regenEnergyAt(base, energyAt, at) {
+  function settleWorkPower(spent, until) {
+    var drained = state.workEnergy - spent;
+    return regenPower(drained, state.workStarted, until, FACTORY_REGEN_MINUTES);
+  }
+
+  function settledPower() {
+    var now = nowMs();
+    var work = workProgress(now);
+    if (work && !work.done) return settleWorkPower(work.spent, now);
+    var base = state.energy;
+    var at = state.energyAt;
+    if (work && work.done) {
+      var endPower = settleWorkPower(state.workHours * FACTORY_ENERGY, work.endAt);
+      base = endPower.energy;
+      at = work.endAt;
+    }
+    return regenPower(base, at, now);
+  }
+
+  function regenEnergyAt(base, energyAt, at, regenMinutes) {
     var stored = Number(base);
     if (!Number.isFinite(stored)) stored = state.energyMax;
     if (stored > state.energyMax) stored = state.energyMax;
@@ -364,7 +377,7 @@
     if (drunkDegree(drunkLevelAt(state.drunkTenths, clock, from)) >= 2) {
       from = Math.max(from, drunkBelowAt(state.drunkTenths, clock, ENERGY_BLOCK_TENTHS));
     }
-    var step = MINUTE_MS * (state.regenMinutes || REGEN_MINUTES);
+    var step = MINUTE_MS * (regenMinutes || state.regenMinutes || REGEN_MINUTES);
     var gained = Math.floor((at - from) / step);
     if (!Number.isFinite(gained) || gained < 0) gained = 0;
     return Math.min(state.energyMax, stored + gained);
@@ -379,9 +392,10 @@
         var workedMin = Math.floor(Math.max(0, at - state.workStarted) / MINUTE_MS);
         if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
         var spent = Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES));
-        return state.workEnergy - spent;
+        return regenEnergyAt(state.workEnergy - spent, state.workStarted, at, FACTORY_REGEN_MINUTES);
       }
-      return regenEnergyAt(state.workEnergy - state.workHours * FACTORY_ENERGY, endAt, at);
+      var endEnergy = regenEnergyAt(state.workEnergy - state.workHours * FACTORY_ENERGY, state.workStarted, endAt, FACTORY_REGEN_MINUTES);
+      return regenEnergyAt(endEnergy, endAt, at);
     }
     return regenEnergyAt(state.energy, state.energyAt, at);
   }
@@ -396,10 +410,26 @@
         var workedMin = Math.floor(Math.max(0, t - state.workStarted) / MINUTE_MS);
         if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
         var spent = Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES));
-        if (spent >= state.workHours * FACTORY_ENERGY) return Math.min(now, endAt);
-        var nextSpend = state.workStarted + (spent + 1) * drainStep;
+        var nextSpend = spent >= state.workHours * FACTORY_ENERGY ? endAt : state.workStarted + (spent + 1) * drainStep;
         if (nextSpend <= t) nextSpend = t + MINUTE_MS;
-        return Math.min(now, nextSpend, endAt);
+        var next = Math.min(now, nextSpend, endAt);
+        var clockWork = drunkClockAt(now);
+        var drunkWork = drunkLevelAt(state.drunkTenths, clockWork, t);
+        if (energyLevelAt(t) < state.energyMax && drunkDegree(drunkWork) < 2) {
+          var fromWork = state.workStarted;
+          if (drunkDegree(drunkLevelAt(state.drunkTenths, clockWork, fromWork)) >= 2) {
+            fromWork = Math.max(fromWork, drunkBelowAt(state.drunkTenths, clockWork, ENERGY_BLOCK_TENTHS));
+          }
+          var regenStep = FACTORY_REGEN_MINUTES * MINUTE_MS;
+          var gainedWork = Math.floor(Math.max(0, t - fromWork) / regenStep);
+          var nextRegen = fromWork + (gainedWork + 1) * regenStep;
+          if (nextRegen <= t) nextRegen = t + regenStep;
+          if (nextRegen < next) next = nextRegen;
+        } else if (drunkDegree(drunkWork) >= 2) {
+          var belowWork = drunkBelowAt(state.drunkTenths, clockWork, ENERGY_BLOCK_TENTHS);
+          if (belowWork > t && belowWork < next) next = belowWork;
+        }
+        return next;
       }
     }
     if (energyLevelAt(t) >= state.energyMax) return now;
@@ -1785,7 +1815,7 @@
     state.withdrawal = 100;
     state.drunkTenths = 0;
     state.drunkAt = nowMs();
-    if (state.money >= DEATH_FEE) {
+    if (state.money > DEATH_FEE_BALANCE) {
       state.money -= DEATH_FEE;
       state.deathFee = DEATH_FEE * 100;
     } else {
@@ -1816,7 +1846,8 @@
 
   function openDeath() {
     if (!deathOverlay || !state.dead) return;
-    respawnCost.hidden = !(state.deathFee >= DEATH_FEE * 100);
+    respawnCost.hidden = !(state.deathFee > 0);
+    respawnCost.textContent = "-10$";
     deathOverlay.hidden = false;
     document.body.classList.add("modal-open");
     window.requestAnimationFrame(function () { deathOverlay.classList.add("is-shown"); });
@@ -2014,6 +2045,10 @@
   function startFactory() {
     if (state.workHours || factoryStart.disabled) return;
     if (state.spot !== "Завод") return;
+    if (drunkDegree(settledDrunk(nowMs()).drunkTenths) >= FACTORY_DRUNK_BLOCK) {
+      factoryStatus.textContent = "При 3 степени опьянения и выше нельзя работать.";
+      return;
+    }
     if (settledPower().energy < factoryHours * FACTORY_ENERGY) {
       openEnergyModal();
       return;
@@ -2031,6 +2066,7 @@
       factoryStart.disabled = false;
       if (!result.ok) {
         if (result.error === "energy") openEnergyModal();
+        else if (result.error === "drunk") factoryStatus.textContent = "При 3 степени опьянения и выше нельзя работать.";
         else factoryStatus.textContent = "Не удалось начать работу.";
         return;
       }
@@ -2431,6 +2467,9 @@
     itemRarity.textContent = rarity.label;
     itemRarity.style.color = rarity.color;
     itemType.textContent = "Тип: " + item.type;
+    var showAbv = Number(item.abv) > 0;
+    itemAbv.hidden = !showAbv;
+    if (showAbv) itemAbv.textContent = "Градус: " + String(item.abv).replace(/\.0$/, "") + "%";
     itemLeft.hidden = itemView.shop;
     if (!itemView.shop) itemLeft.textContent = item.size || leftText(left);
     itemPrice.hidden = !itemView.shop;

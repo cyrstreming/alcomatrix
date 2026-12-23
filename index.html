@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#f4f6fb">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css?v=52">
+  <link rel="stylesheet" href="styles.css?v=53">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. */
@@ -465,6 +465,7 @@
       </div>
       <p class="item-rarity" id="itemRarity"></p>
       <p class="item-line" id="itemType"></p>
+      <p class="item-line" id="itemAbv" hidden></p>
       <p class="item-line" id="itemLeft" hidden></p>
       <p class="item-price" id="itemPrice" hidden></p>
       <div class="item-drink" id="itemDrink" hidden>
@@ -523,7 +524,7 @@
       <h2 id="deathTitle">Вы умерли</h2>
       <button type="button" class="btn-go" id="respawnButton">
         <span>Возродиться</span>
-        <span class="respawn-cost" id="respawnCost" hidden>-100$</span>
+        <span class="respawn-cost" id="respawnCost" hidden>-10$</span>
       </button>
     </div>
   </div>
@@ -548,6 +549,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=52"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>
