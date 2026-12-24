@@ -16,6 +16,7 @@
   var FACTORY_ENERGY_MINUTES = 12;
   var FACTORY_DRUNK_BLOCK = 3;
   var ENERGY_BLOCK_TENTHS = 250;
+  var HP_REGEN_BLOCK_TENTHS = 750;
   var RESPAWN_WITHDRAWAL = 25;
   var HP_REGEN_MINUTES = 10;
   var HP_DRAIN_ONLINE_MINUTES = 1;
@@ -250,8 +251,19 @@
   var drinkMl = 50;
   var dock = document.querySelector(".dock");
   var themeChoices = document.querySelector("#themeChoices");
+  var neonBg = document.querySelector("#neonBg");
   var THEME_KEY = "alcomatrix-theme";
   var themeChoice = readTheme();
+  var drunkFxDegree = 0;
+  var neonFrame = 0;
+  var scrambleTimer = 0;
+  var scrambledNodes = [];
+  var reduceMotion = false;
+  try { reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (error) { reduceMotion = false; }
+  var RU_LOW = "абвгдежзийклмнопрстуфхцчшщыьэюя";
+  var RU_UP = "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЫЬЭЮЯ";
+  var EN_LOW = "abcdefghijklmnopqrstuvwxyz";
+  var EN_UP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
   function centsOf(value) {
     return Math.round(Number(value) * 100);
@@ -659,6 +671,10 @@
         var regenAt = drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS);
         if (regenAt > t && regenAt < next) next = regenAt;
       }
+      if (drunk >= HP_REGEN_BLOCK_TENTHS) {
+        var hpRegenAt = drunkBelowAt(drunkStart, drunkClock, HP_REGEN_BLOCK_TENTHS);
+        if (hpRegenAt > t && hpRegenAt < next) next = hpRegenAt;
+      }
       if (fullAt > t && fullAt < next) next = fullAt;
       if (full && t < onlineEnd && onlineEnd < next) next = onlineEnd;
       if (next <= t) next = now;
@@ -671,7 +687,7 @@
           if (drainMs) step = Math.min(step, drainMs);
         } else step = drainMs;
         dir = -1;
-      } else if (hp < state.hpMax) {
+      } else if (hp < state.hpMax && drunk < HP_REGEN_BLOCK_TENTHS) {
         step = HP_REGEN_MINUTES * MINUTE_MS;
         dir = 1;
       }
@@ -736,11 +752,174 @@
     var energy = settledPower().energy;
     var extra = extraDrainRate(energy, vitals.drunkTenths || 0);
     if (!vitals.dead && vitals.hp > 0 && (vitals.withdrawalTenths >= 1000 || extra > 0)) paintTrend(hpTrend, "down");
-    else if (!vitals.dead && vitals.withdrawalTenths < 1000 && extra <= 0 && vitals.hp < state.hpMax) paintTrend(hpTrend, "up");
+    else if (!vitals.dead && vitals.withdrawalTenths < 1000 && extra <= 0 && vitals.hp < state.hpMax && (vitals.drunkTenths || 0) < HP_REGEN_BLOCK_TENTHS) paintTrend(hpTrend, "up");
     else paintTrend(hpTrend, "");
     if (vitals.hp <= 0) noteDeath();
     if (!hospitalOverlay.hidden) paintHospital(false);
     if (statusOverlay && !statusOverlay.hidden) paintStatus();
+    setDrunkFx(drunkDegree(vitals.drunkTenths || 0));
+  }
+
+  function neonSpec(degree) {
+    if (degree <= 1) return { rx: 56, ry: 40, speed: 1.15, spin: 2.6 };
+    if (degree === 2) return { rx: 78, ry: 58, speed: 1.5, spin: 4.2 };
+    if (degree === 3) return { rx: 102, ry: 78, speed: 1.95, spin: 6.2 };
+    if (degree === 4) return { rx: 124, ry: 100, speed: 2.55, spin: 8.4 };
+    return { rx: 148, ry: 148, speed: 3.6, spin: 12 };
+  }
+
+  function neonBackground(x, y) {
+    return "radial-gradient(92vw 72vh at calc(30% + " + x.toFixed(2) + "px) calc(26% + " + y.toFixed(2) + "px), var(--neon-a), transparent 82%)," +
+      "radial-gradient(88vw 68vh at calc(74% - " + (x * 0.9).toFixed(2) + "px) calc(46% + " + (y * 0.75).toFixed(2) + "px), var(--neon-b), transparent 84%)," +
+      "radial-gradient(72vw 56vh at calc(52% + " + (x * 0.55).toFixed(2) + "px) calc(70% - " + y.toFixed(2) + "px), var(--neon-c), transparent 86%)";
+  }
+
+  function resetNeon() {
+    if (!neonBg) return;
+    neonBg.style.transform = "translate3d(0,0,0)";
+    neonBg.style.background = "";
+  }
+
+  function paintNeon() {
+    neonFrame = 0;
+    if (!neonBg) return;
+    if (drunkFxDegree <= 0 || reduceMotion) {
+      resetNeon();
+      return;
+    }
+    var spec = neonSpec(drunkFxDegree);
+    var t = Date.now() / 1000;
+    var x = Math.cos(t * spec.speed) * spec.rx;
+    var y = Math.sin(t * spec.speed) * spec.ry;
+    var r = Math.sin(t * spec.speed * 0.65) * spec.spin;
+    neonBg.style.transform = "translate3d(" + (x * 0.35).toFixed(2) + "px," + (y * 0.35).toFixed(2) + "px,0) rotate(" + r.toFixed(2) + "deg)";
+    neonBg.style.background = neonBackground(x, y);
+    neonFrame = window.requestAnimationFrame(paintNeon);
+  }
+
+  function startNeon() {
+    if (neonFrame || drunkFxDegree <= 0 || reduceMotion) return;
+    neonFrame = window.requestAnimationFrame(paintNeon);
+  }
+
+  function isLetter(ch) {
+    return /[A-Za-zА-Яа-яЁё]/.test(ch);
+  }
+
+  function randomLetter(ch) {
+    var pool = RU_LOW;
+    if (RU_UP.indexOf(ch) !== -1 || ch === "Ё") pool = RU_UP;
+    else if (EN_UP.indexOf(ch) !== -1) pool = EN_UP;
+    else if (EN_LOW.indexOf(ch) !== -1) pool = EN_LOW;
+    var next = pool.charAt(Math.floor(Math.random() * pool.length));
+    if (next === ch) next = pool.charAt((pool.indexOf(ch) + 1) % pool.length);
+    return next;
+  }
+
+  function restoreScramble() {
+    for (var i = 0; i < scrambledNodes.length; i++) {
+      var item = scrambledNodes[i];
+      if (item.node && item.node.nodeValue === item.shown) item.node.nodeValue = item.text;
+    }
+    scrambledNodes = [];
+  }
+
+  function scrambleRatio(degree) {
+    if (degree >= 5) return 0.36;
+    if (degree === 4) return 0.2;
+    return 0.08;
+  }
+
+  function scrambleDelay(degree) {
+    if (degree >= 5) return 180;
+    if (degree === 4) return 320;
+    return 500;
+  }
+
+  function collectTextNodes(root, list) {
+    if (!root) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        var parent = node.parentElement;
+        if (!parent) return NodeFilter.FILTER_REJECT;
+        if (parent.closest("script, style, textarea, input, #boot")) return NodeFilter.FILTER_REJECT;
+        if (!/[A-Za-zА-Яа-яЁё]/.test(node.nodeValue || "")) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    while (walker.nextNode()) list.push(walker.currentNode);
+  }
+
+  function scrambleLetters() {
+    restoreScramble();
+    if (drunkFxDegree < 3) return;
+    var nodes = [];
+    collectTextNodes(document.querySelector(".app"), nodes);
+    collectTextNodes(document.querySelector("#shopModal"), nodes);
+    collectTextNodes(document.querySelector("#itemModal"), nodes);
+    collectTextNodes(document.querySelector("#statusModal"), nodes);
+    collectTextNodes(document.querySelector("#hospitalModal"), nodes);
+    collectTextNodes(document.querySelector("#factoryModal"), nodes);
+    collectTextNodes(document.querySelector("#placeModal"), nodes);
+    collectTextNodes(document.querySelector("#venueModal"), nodes);
+    collectTextNodes(document.querySelector("#balanceModal"), nodes);
+    collectTextNodes(document.querySelector("#deathModal"), nodes);
+    var slots = [];
+    for (var n = 0; n < nodes.length; n++) {
+      var text = nodes[n].nodeValue || "";
+      for (var c = 0; c < text.length; c++) {
+        if (isLetter(text.charAt(c))) slots.push({ node: nodes[n], index: c });
+      }
+    }
+    if (!slots.length) return;
+    var count = Math.max(1, Math.round(slots.length * scrambleRatio(drunkFxDegree)));
+    if (count > slots.length) count = slots.length;
+    for (var s = slots.length - 1; s > 0; s--) {
+      var j = Math.floor(Math.random() * (s + 1));
+      var tmp = slots[s];
+      slots[s] = slots[j];
+      slots[j] = tmp;
+    }
+    var changed = {};
+    for (var k = 0; k < count; k++) {
+      var slot = slots[k];
+      var key = nodes.indexOf(slot.node);
+      if (!changed[key]) changed[key] = slot.node.nodeValue;
+      var chars = changed[key].split("");
+      chars[slot.index] = randomLetter(chars[slot.index]);
+      changed[key] = chars.join("");
+    }
+    for (var id in changed) {
+      var node = nodes[id];
+      scrambledNodes.push({ node: node, text: node.nodeValue, shown: changed[id] });
+      node.nodeValue = changed[id];
+    }
+  }
+
+  function scheduleScramble() {
+    if (scrambleTimer) window.clearTimeout(scrambleTimer);
+    scrambleTimer = 0;
+    if (drunkFxDegree < 3) {
+      restoreScramble();
+      return;
+    }
+    scrambleLetters();
+    scrambleTimer = window.setTimeout(scheduleScramble, scrambleDelay(drunkFxDegree));
+  }
+
+  function setDrunkFx(degree) {
+    degree = Math.max(0, Math.min(5, Math.floor(Number(degree) || 0)));
+    if (degree === drunkFxDegree) {
+      if (degree > 0) startNeon();
+      return;
+    }
+    drunkFxDegree = degree;
+    if (degree <= 0 || reduceMotion) {
+      if (neonFrame) window.cancelAnimationFrame(neonFrame);
+      neonFrame = 0;
+      resetNeon();
+    } else startNeon();
+    scheduleScramble();
   }
 
   function syncClock() {
@@ -2596,7 +2775,7 @@
       state.energy = energy;
       if (energy < 0 || energy >= state.energyMax) state.energyAt = nowMs();
     }
-    if (energy < 0 || state.drunkTenths >= 1250) state.hpAt = nowMs();
+    if (energy < 0 || state.drunkTenths >= HP_REGEN_BLOCK_TENTHS) state.hpAt = nowMs();
     if (fromOpen) {
       var bottle = state.opened[itemId];
       if (bottle) {

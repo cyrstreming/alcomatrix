@@ -74,12 +74,20 @@ html.theme-light.look-standard {
 }
 
 html.look-standard {
+  background: var(--bg);
+}
+
+.neon-bg {
+  position: fixed;
+  inset: -28%;
+  z-index: 0;
+  pointer-events: none;
   background:
     radial-gradient(92vw 72vh at 30% 26%, var(--neon-a), transparent 82%),
     radial-gradient(88vw 68vh at 74% 46%, var(--neon-b), transparent 84%),
-    radial-gradient(72vw 56vh at 52% 70%, var(--neon-c), transparent 86%),
-    var(--bg);
-  background-attachment: fixed;
+    radial-gradient(72vw 56vh at 52% 70%, var(--neon-c), transparent 86%);
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
 }
 
 * { box-sizing: border-box; }
@@ -198,6 +206,8 @@ html.is-booting .app { visibility: hidden; }
 .boot-skip:active { transform: scale(0.98); }
 
 .app {
+  position: relative;
+  z-index: 1;
   width: min(520px, 100%);
   height: 100dvh;
   margin: 0 auto;
@@ -1549,6 +1559,8 @@ html.needs-telegram .app { pointer-events: none; }
     transition: none;
     animation: none;
   }
+
+  .neon-bg { transform: none !important; }
 }
 
 @media (max-width: 380px) {

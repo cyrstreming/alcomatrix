@@ -22,6 +22,7 @@ const FACTORY_ENERGY = 5;
 const FACTORY_ENERGY_MINUTES = 12;
 const FACTORY_DRUNK_BLOCK = 3;
 const ENERGY_BLOCK_TENTHS = 250;
+const HP_REGEN_BLOCK_TENTHS = 750;
 const RESPAWN_WITHDRAWAL = 250;
 const HOUR_MS = 60 * MINUTE_MS;
 const HP_MAX = 100;
@@ -560,7 +561,8 @@ function extraDrainRate(energy, drunkTenths) {
 }
 
 /* Ломка хранится числом и растёт с учётом настроения. Опьянение 2–5 степени останавливает рост ломки.
-   Хп падает от полной ломки, отрицательной энергии и пятой степени опьянения. */
+   Хп падает от полной ломки, отрицательной энергии и пятой степени опьянения.
+   С 4 степени опьянения хп само не восстанавливается. */
 function settleVitals(row, now, energy) {
   var dead = Number(row && row.dead) === 1;
   var fee = Number(row && row.death_fee);
@@ -613,6 +615,10 @@ function settleVitals(row, now, energy) {
       var regenAt = drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS);
       if (regenAt > t && regenAt < next) next = regenAt;
     }
+    if (drunk >= HP_REGEN_BLOCK_TENTHS) {
+      var hpRegenAt = drunkBelowAt(drunkStart, drunkClock, HP_REGEN_BLOCK_TENTHS);
+      if (hpRegenAt > t && hpRegenAt < next) next = hpRegenAt;
+    }
     if (fullAt > t && fullAt < next) next = fullAt;
     if (full && t < onlineEnd && onlineEnd < next) next = onlineEnd;
     if (next <= t) next = now;
@@ -625,7 +631,7 @@ function settleVitals(row, now, energy) {
         if (drainMs) step = Math.min(step, drainMs);
       } else step = drainMs;
       dir = -1;
-    } else if (hp < HP_MAX) {
+    } else if (hp < HP_MAX && drunk < HP_REGEN_BLOCK_TENTHS) {
       step = HP_REGEN_MINUTES * MINUTE_MS;
       dir = 1;
     }
@@ -1089,7 +1095,7 @@ async function drinkItem(env, user, itemId, ml, fromOpen) {
   } else {
     settled.power = { energy: energy, energyAt: energy < 0 || energy >= ENERGY_MAX ? now : settled.power.energyAt };
   }
-  if (energy < 0 || settled.vitals.drunk >= 1250) settled.vitals.hpAt = now;
+  if (energy < 0 || settled.vitals.drunk >= HP_REGEN_BLOCK_TENTHS) settled.vitals.hpAt = now;
   if (fromOpen) {
     settled.opened[itemId].ml -= ml;
     if (settled.opened[itemId].ml <= 0) delete settled.opened[itemId];
