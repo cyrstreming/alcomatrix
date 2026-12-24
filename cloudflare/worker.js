@@ -31,6 +31,9 @@ const HP_DRAIN_ONLINE_MINUTES = 1;
 const HP_DRAIN_OFFLINE_MINUTES = 30;
 const WITHDRAWAL_HOURS = 54;
 const WITHDRAWAL_FULL_MS = WITHDRAWAL_HOURS * HOUR_MS;
+const CRAVING_REAL_HOURS = 36;
+const CRAVING_DRAIN_MINUTES = 12;
+const CRAVING_RESET_TENTHS = 750;
 const DEATH_FEE = 1000;
 const DEATH_FEE_BALANCE = 10000;
 const HEAL_PRICE = 500;
@@ -202,6 +205,8 @@ async function migrate(env) {
   for (var i = 0; i < rows.length; i++) have[rows[i].name] = true;
   var adds = [
     ["withdrawal", "INTEGER NOT NULL DEFAULT -1"],
+    ["craving", "INTEGER NOT NULL DEFAULT 0"],
+    ["craving_at", "INTEGER NOT NULL DEFAULT 0"],
     ["mood", "INTEGER NOT NULL DEFAULT 0"],
     ["drunk", "INTEGER NOT NULL DEFAULT 0"],
     ["inventory", "TEXT NOT NULL DEFAULT '{}'"],
@@ -420,6 +425,16 @@ function withdrawalTenths(withdrawalAt, now) {
   return Math.min(1000, Math.floor(elapsed / WITHDRAWAL_FULL_MS * 1000));
 }
 
+function cravingGameMinutes() {
+  return CRAVING_REAL_HOURS * 3600 / (MINUTE_MS / 1000);
+}
+
+function clampCraving(value) {
+  var craving = Number(value);
+  if (!Number.isFinite(craving) || craving < 0) craving = 0;
+  return Math.max(0, Math.min(1000, Math.round(craving)));
+}
+
 function clampMood(value) {
   var mood = Number(value);
   if (!Number.isFinite(mood)) mood = 0;
@@ -484,19 +499,49 @@ function driftMood(mood, minutes) {
 
 function settleMind(row, now) {
   var at = stampOf(row && row.withdrawal_at, now);
+  var cravingAt = stampOf(row && row.craving_at, now);
   var stored = Number(row && row.withdrawal);
   var withdrawal = Number.isFinite(stored) && stored >= 0 ? Math.max(0, Math.min(1000, stored)) : withdrawalTenths(at, at);
   if (!Number.isFinite(stored) || stored < 0) withdrawal = withdrawalTenths(stampOf(row && row.withdrawal_at, now), now);
+  var craving = clampCraving(row && row.craving);
   var mood = clampMood(row && row.mood);
   var drunkSettled = settledDrunk(row, now);
-  if (!Number.isFinite(stored) || stored < 0) {
-    return { withdrawal: withdrawal, mood: mood, drunk: drunkSettled.drunk, drunkAt: drunkSettled.drunkAt, at: now, fullAt: withdrawal >= 1000 ? at : 0 };
-  }
   var drunkStart = clampDrunk(row && row.drunk);
   var drunkAt = drunkClockAt(row, now);
+  var cravingFullAt = craving >= 1000 ? cravingAt : 0;
+  if (!Number.isFinite(stored) || stored < 0) {
+    var fresh = settleCraving(craving, cravingAt, now, mood, drunkStart, drunkAt, drunkSettled.drunk);
+    return { withdrawal: withdrawal, craving: fresh.craving, cravingAt: now, cravingFullAt: fresh.cravingFullAt, mood: mood, drunk: drunkSettled.drunk, drunkAt: drunkSettled.drunkAt, at: now, fullAt: withdrawal >= 1000 ? at : 0 };
+  }
   var t = at;
   var guard = 0;
   var fullAt = withdrawal >= 1000 ? at : 0;
+  if (cravingAt < at) {
+    var catchT = cravingAt;
+    while (catchT < at && guard < 20000) {
+      guard += 1;
+      var catchLevel = drunkLevelAt(drunkStart, drunkAt, catchT);
+      var catchEnd = at;
+      if (catchLevel >= CRAVING_RESET_TENTHS) catchEnd = Math.min(at, drunkBelowAt(drunkStart, drunkAt, CRAVING_RESET_TENTHS));
+      if (catchEnd <= catchT) catchEnd = at;
+      var catchMinutes = (catchEnd - catchT) / MINUTE_MS;
+      if (catchMinutes > 0) {
+        if (catchLevel >= CRAVING_RESET_TENTHS) {
+          craving = 0;
+          cravingFullAt = 0;
+        } else if (craving < 1000) {
+          var catchMult = 1 - (mood / 10) / 200;
+          var catchPerMinute = (1000 / cravingGameMinutes()) * catchMult;
+          if (!cravingFullAt && catchPerMinute > 0) {
+            var catchNeed = (1000 - craving) / catchPerMinute;
+            if (catchNeed <= catchMinutes) cravingFullAt = catchT + catchNeed * MINUTE_MS;
+          }
+          craving = Math.min(1000, craving + catchMinutes * catchPerMinute);
+        }
+      }
+      catchT = catchEnd;
+    }
+  }
   while (t < now && guard < 20000) {
     guard += 1;
     var moodPct = mood / 10;
@@ -508,11 +553,12 @@ function settleMind(row, now) {
     var level = drunkLevelAt(drunkStart, drunkAt, t);
     var nextDrunkAt = now;
     if (level >= 250) nextDrunkAt = Math.min(now, drunkBelowAt(drunkStart, drunkAt, 250));
+    if (level >= CRAVING_RESET_TENTHS) nextDrunkAt = Math.min(nextDrunkAt, drunkBelowAt(drunkStart, drunkAt, CRAVING_RESET_TENTHS));
     var sliceEnd = Math.min(nextMoodAt, nextDrunkAt > t ? nextDrunkAt : now);
     var slice = sliceEnd - t;
     var minutes = slice / MINUTE_MS;
+    var mult = 1 - moodPct / 200;
     if (level < 250 && withdrawal < 1000 && minutes > 0) {
-      var mult = 1 - moodPct / 200;
       var perMinute = (1000 / (WITHDRAWAL_HOURS * 60)) * mult;
       if (!fullAt && perMinute > 0) {
         var minutesNeed = (1000 - withdrawal) / perMinute;
@@ -520,20 +566,78 @@ function settleMind(row, now) {
       }
       withdrawal = Math.min(1000, withdrawal + minutes * perMinute);
     }
+    if (t >= cravingAt && minutes > 0) {
+      if (level >= CRAVING_RESET_TENTHS) {
+        craving = 0;
+        cravingFullAt = 0;
+      } else if (craving < 1000) {
+        var cravingPerMinute = (1000 / cravingGameMinutes()) * mult;
+        if (!cravingFullAt && cravingPerMinute > 0) {
+          var cravingNeed = (1000 - craving) / cravingPerMinute;
+          if (cravingNeed <= minutes) cravingFullAt = t + cravingNeed * MINUTE_MS;
+        }
+        craving = Math.min(1000, craving + minutes * cravingPerMinute);
+      }
+    }
     mood = driftMood(mood, minutes);
     t = sliceEnd;
     if (slice <= 0) break;
   }
   withdrawal = Math.max(0, Math.min(1000, Math.round(withdrawal)));
+  craving = clampCraving(craving);
   if (withdrawal >= 1000 && !fullAt) fullAt = now;
+  if (craving >= 1000 && !cravingFullAt) cravingFullAt = now;
+  if (drunkDegree(drunkSettled.drunk) >= 4) {
+    craving = 0;
+    cravingFullAt = 0;
+  }
   return {
     withdrawal: withdrawal,
+    craving: craving,
+    cravingAt: now,
+    cravingFullAt: cravingFullAt,
     mood: clampMood(mood),
     drunk: drunkSettled.drunk,
     drunkAt: drunkSettled.drunkAt,
     at: now,
     fullAt: fullAt
   };
+}
+
+function settleCraving(craving, cravingAt, now, mood, drunkStart, drunkAt, drunkNow) {
+  var value = clampCraving(craving);
+  var fullAt = value >= 1000 ? cravingAt : 0;
+  var t = cravingAt;
+  var guard = 0;
+  while (t < now && guard < 20000) {
+    guard += 1;
+    var level = drunkLevelAt(drunkStart, drunkAt, t);
+    var next = now;
+    if (level >= CRAVING_RESET_TENTHS) next = Math.min(now, drunkBelowAt(drunkStart, drunkAt, CRAVING_RESET_TENTHS));
+    if (next <= t) next = now;
+    var minutes = (next - t) / MINUTE_MS;
+    if (minutes > 0) {
+      if (level >= CRAVING_RESET_TENTHS) {
+        value = 0;
+        fullAt = 0;
+      } else if (value < 1000) {
+        var perMinute = (1000 / cravingGameMinutes()) * (1 - (mood / 10) / 200);
+        if (!fullAt && perMinute > 0) {
+          var need = (1000 - value) / perMinute;
+          if (need <= minutes) fullAt = t + need * MINUTE_MS;
+        }
+        value = Math.min(1000, value + minutes * perMinute);
+      }
+    }
+    t = next;
+  }
+  value = clampCraving(value);
+  if (drunkDegree(drunkNow) >= 4) {
+    value = 0;
+    fullAt = 0;
+  }
+  if (value >= 1000 && !fullAt) fullAt = now;
+  return { craving: value, cravingFullAt: fullAt };
 }
 
 function stepVital(value, at, until, stepMs, dir) {
@@ -561,7 +665,8 @@ function extraDrainRate(energy, drunkTenths) {
 }
 
 /* Ломка хранится числом и растёт с учётом настроения. Опьянение 2–5 степени останавливает рост ломки.
-   Хп падает от полной ломки, отрицательной энергии и пятой степени опьянения.
+   Желание нажраться растёт так же от настроения, но алкоголь его не снижает. С 4 степени оно сбрасывается.
+   Хп падает от полной ломки, полного желания, отрицательной энергии и пятой степени опьянения.
    С 4 степени опьянения хп само не восстанавливается. */
 function settleVitals(row, now, energy) {
   var dead = Number(row && row.dead) === 1;
@@ -578,6 +683,8 @@ function settleVitals(row, now, energy) {
       hpAt: hpAt,
       withdrawalAt: mind.at,
       withdrawalTenths: 1000,
+      craving: mind.craving,
+      cravingAt: mind.cravingAt,
       mood: mind.mood,
       drunk: mind.drunk,
       drunkAt: mind.drunkAt,
@@ -590,6 +697,7 @@ function settleVitals(row, now, energy) {
   var drunkStart = clampDrunk(row && row.drunk);
   var drunkClock = drunkClockAt(row, now);
   var fullAt = Number(mind.fullAt) || 0;
+  var cravingFullAt = Number(mind.cravingFullAt) || 0;
   var onlineUntil = onlineUntilOf(row);
   var onlineEnd = Math.min(now, Math.max(hpAt, onlineUntil));
   var t = hpAt;
@@ -600,6 +708,7 @@ function settleVitals(row, now, energy) {
   while (hp > 0 && t < now && guard < 20000) {
     guard += 1;
     var full = fullAt > 0 && t >= fullAt;
+    var cravingFull = cravingFullAt > 0 && t >= cravingFullAt;
     var level = energyLevelAt(row, t);
     var energyNow = level == null ? energy : level;
     var drunk = drunkLevelAt(drunkStart, drunkClock, t);
@@ -619,17 +728,29 @@ function settleVitals(row, now, energy) {
       var hpRegenAt = drunkBelowAt(drunkStart, drunkClock, HP_REGEN_BLOCK_TENTHS);
       if (hpRegenAt > t && hpRegenAt < next) next = hpRegenAt;
     }
+    if (drunk >= CRAVING_RESET_TENTHS) {
+      var cravingResetAt = drunkBelowAt(drunkStart, drunkClock, CRAVING_RESET_TENTHS);
+      if (cravingResetAt > t && cravingResetAt < next) next = cravingResetAt;
+    }
     if (fullAt > t && fullAt < next) next = fullAt;
+    if (cravingFullAt > t && cravingFullAt < next) next = cravingFullAt;
     if (full && t < onlineEnd && onlineEnd < next) next = onlineEnd;
     if (next <= t) next = now;
     var step = 0;
     var dir = 0;
-    if (full || extra > 0) {
-      var drainMs = extra > 0 ? Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / extra) : 0;
+    if (full || extra > 0 || cravingFull) {
+      var rate = 0;
       if (full) {
-        step = (t < onlineEnd ? HP_DRAIN_ONLINE_MINUTES : HP_DRAIN_OFFLINE_MINUTES) * MINUTE_MS;
-        if (drainMs) step = Math.min(step, drainMs);
-      } else step = drainMs;
+        rate = 1 / (t < onlineEnd ? HP_DRAIN_ONLINE_MINUTES : HP_DRAIN_OFFLINE_MINUTES);
+        if (extra > 0) {
+          var extraStep = Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / extra);
+          rate = Math.max(rate, MINUTE_MS / extraStep);
+        }
+      } else if (extra > 0) {
+        rate = MINUTE_MS / Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / extra);
+      }
+      if (cravingFull) rate += 1 / CRAVING_DRAIN_MINUTES;
+      step = rate > 0 ? Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / rate) : 0;
       dir = -1;
     } else if (hp < HP_MAX && drunk < HP_REGEN_BLOCK_TENTHS) {
       step = HP_REGEN_MINUTES * MINUTE_MS;
@@ -651,6 +772,8 @@ function settleVitals(row, now, energy) {
     hpAt: hpAt,
     withdrawalAt: mind.at,
     withdrawalTenths: mind.withdrawal,
+    craving: mind.craving,
+    cravingAt: mind.cravingAt,
     mood: mind.mood,
     drunk: mind.drunk,
     drunkAt: mind.drunkAt,
@@ -672,6 +795,8 @@ function applyDeath(settled, now) {
   settled.vitals.hp = 0;
   settled.vitals.dead = true;
   settled.vitals.withdrawalTenths = 1000;
+  settled.vitals.craving = 0;
+  settled.vitals.cravingAt = now;
   settled.vitals.drunk = 0;
   settled.vitals.drunkAt = now;
   if (settled.power.energy < 0) {
@@ -751,6 +876,8 @@ function playerView(user, location, spot, settled) {
     hpAt: vitals.hpAt,
     withdrawalTenths: vitals.withdrawalTenths,
     withdrawalAt: vitals.withdrawalAt,
+    cravingTenths: vitals.craving,
+    cravingAt: vitals.cravingAt,
     moodTenths: vitals.mood,
     drunkTenths: vitals.drunk,
     drunkAt: vitals.drunkAt,
@@ -771,7 +898,7 @@ async function ensurePlayer(env, user, now) {
 
 async function readRow(env, user) {
   return env.DB.prepare(
-    "SELECT display_name, location, spot, energy, energy_at, money, work_hours, work_started, hp, hp_at, withdrawal_at, seen_at, in_app, dead, death_fee, withdrawal, mood, drunk, drunk_at, inventory, open_id, open_ml, open_price, opened, work_mood, drink_log FROM players WHERE telegram_id = ?"
+    "SELECT display_name, location, spot, energy, energy_at, money, work_hours, work_started, hp, hp_at, withdrawal_at, seen_at, in_app, dead, death_fee, withdrawal, craving, craving_at, mood, drunk, drunk_at, inventory, open_id, open_ml, open_price, opened, work_mood, drink_log FROM players WHERE telegram_id = ?"
   ).bind(user.id).first();
 }
 
@@ -780,11 +907,11 @@ async function writePlayer(env, user, location, spot, settled, now, workHours, w
   var energyAt = storedEnergy == null ? settled.power.energyAt : (workStarted || now);
   var vitals = settled.vitals;
   await env.DB.prepare(
-    "UPDATE players SET display_name = ?, location = ?, spot = ?, energy = ?, energy_at = ?, money = ?, work_hours = ?, work_started = ?, hp = ?, hp_at = ?, withdrawal_at = ?, seen_at = ?, in_app = ?, dead = ?, death_fee = ?, withdrawal = ?, mood = ?, drunk = ?, drunk_at = ?, inventory = ?, open_id = ?, open_ml = ?, open_price = ?, opened = ?, work_mood = ?, drink_log = ?, updated_at = ? WHERE telegram_id = ?"
+    "UPDATE players SET display_name = ?, location = ?, spot = ?, energy = ?, energy_at = ?, money = ?, work_hours = ?, work_started = ?, hp = ?, hp_at = ?, withdrawal_at = ?, seen_at = ?, in_app = ?, dead = ?, death_fee = ?, withdrawal = ?, craving = ?, craving_at = ?, mood = ?, drunk = ?, drunk_at = ?, inventory = ?, open_id = ?, open_ml = ?, open_price = ?, opened = ?, work_mood = ?, drink_log = ?, updated_at = ? WHERE telegram_id = ?"
   ).bind(
     user.name, location, spot || "", energy, energyAt, settled.money, workHours || 0, workStarted || 0,
     vitals.hp, vitals.hpAt, vitals.withdrawalAt, vitals.seenAt || now, vitals.inApp ? 1 : 0, vitals.dead ? 1 : 0, vitals.deathFee || 0,
-    vitals.withdrawalTenths, vitals.mood, vitals.drunk, vitals.drunkAt || now, JSON.stringify(settled.inv || {}), "", 0, 0, JSON.stringify(settled.opened || {}),
+    vitals.withdrawalTenths, vitals.craving || 0, vitals.cravingAt || now, vitals.mood, vitals.drunk, vitals.drunkAt || now, JSON.stringify(settled.inv || {}), "", 0, 0, JSON.stringify(settled.opened || {}),
     settled.workMood || 0, JSON.stringify(settled.drinkLog || []), now, user.id
   ).run();
 }
@@ -924,6 +1051,8 @@ async function respawnPlayer(env, user) {
   settled.vitals.hpAt = now;
   settled.vitals.withdrawalAt = now;
   settled.vitals.withdrawalTenths = RESPAWN_WITHDRAWAL;
+  settled.vitals.craving = 0;
+  settled.vitals.cravingAt = now;
   settled.vitals.drunk = 0;
   settled.vitals.drunkAt = now;
   if (settled.power.energy < 0) settled.power = { energy: 0, energyAt: now };
@@ -1042,6 +1171,8 @@ async function useMedicine(env, user, itemId) {
     hp_at: settled.vitals.hpAt,
     withdrawal: settled.vitals.withdrawalTenths,
     withdrawal_at: settled.vitals.withdrawalAt,
+    craving: settled.vitals.craving,
+    craving_at: settled.vitals.cravingAt,
     mood: settled.vitals.mood,
     drunk: settled.vitals.drunk,
     drunk_at: now,
@@ -1087,6 +1218,10 @@ async function drinkItem(env, user, itemId, ml, fromOpen) {
   settled.vitals.drunkAt = now;
   settled.vitals.withdrawalTenths = Math.max(0, settled.vitals.withdrawalTenths - effect.withdrawal);
   settled.vitals.withdrawalAt = now;
+  if (drunkDegree(settled.vitals.drunk) >= 4) {
+    settled.vitals.craving = 0;
+    settled.vitals.cravingAt = now;
+  }
   var energy = settled.power.energy + effect.energy;
   if (energy > ENERGY_MAX) energy = ENERGY_MAX;
   if (settled.work) {
@@ -1111,6 +1246,8 @@ async function drinkItem(env, user, itemId, ml, fromOpen) {
     hp_at: settled.vitals.hpAt,
     withdrawal: settled.vitals.withdrawalTenths,
     withdrawal_at: now,
+    craving: settled.vitals.craving,
+    craving_at: settled.vitals.cravingAt || now,
     mood: settled.vitals.mood,
     drunk: settled.vitals.drunk,
     drunk_at: now,

@@ -299,6 +299,73 @@ html.is-booting .app { visibility: hidden; }
 
 .phone:active { transform: scale(0.97); }
 
+.craving {
+  display: block;
+  flex: 0 0 auto;
+  width: min(248px, 72%);
+  margin: 6px auto 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.craving:active { transform: scale(0.98); }
+
+.craving[hidden] { display: none; }
+
+.craving-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.craving-ico {
+  flex: 0 0 auto;
+  color: var(--faint);
+}
+
+.craving-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.craving-pct {
+  margin-left: auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.craving-bar {
+  height: 5px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 28%, transparent);
+}
+
+.craving-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: #8b93a5;
+}
+
+.craving-fill.is-low { background: #8b93a5; }
+.craving-fill.is-mid { background: #ffe14a; }
+.craving-fill.is-high { background: #ff9a3c; }
+.craving-fill.is-hot { background: #ff4d5c; }
+
 .stage {
   flex: 1 1 auto;
   min-height: 0;
@@ -381,23 +448,28 @@ html.is-booting .app { visibility: hidden; }
 
 .spot-here {
   position: absolute;
-  left: 0;
+  right: calc(100% + var(--map-unit) * 3);
+  left: auto;
   top: 50%;
   display: none;
   transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .spot.is-here .spot-here { display: grid; }
 
 .spot-icons {
   position: absolute;
-  left: calc(var(--map-unit) * 38);
-  right: calc(var(--map-unit) * 4);
+  left: 50%;
+  right: auto;
   top: calc(100% + var(--map-unit) * 3);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  width: max-content;
+  max-width: calc(var(--map-unit) * 168);
   gap: calc(var(--map-unit) * 2);
+  transform: translateX(-50%);
 }
 
 .spot-ico {
@@ -430,11 +502,17 @@ html.is-booting .app { visibility: hidden; }
   pointer-events: none;
 }
 
-.city-map-dark { display: none; }
+.city-map-dark,
+.city-map-wide { display: none; }
 
 html.theme-dark .city-map-light { display: none; }
 
 html.theme-dark .city-map-dark { display: block; }
+
+@media (min-width: 700px) and (orientation: landscape) {
+  html.theme-dark .city-map-dark { display: none; }
+  html.theme-dark .city-map-wide { display: block; }
+}
 
 .screen-home {
   position: relative;
@@ -1589,6 +1667,26 @@ html.needs-telegram .app { pointer-events: none; }
     height: 48px;
   }
 
+  .craving {
+    width: min(380px, 52%);
+    margin: 10px auto 4px;
+  }
+
+  .craving-row {
+    gap: 8px;
+    font-size: 14px;
+  }
+
+  .craving-ico {
+    width: 18px;
+    height: 18px;
+  }
+
+  .craving-bar {
+    height: 7px;
+    margin-top: 6px;
+  }
+
   .character {
     max-width: min(46vw, 380px);
     max-height: min(56dvh, 580px);
@@ -1599,7 +1697,7 @@ html.needs-telegram .app { pointer-events: none; }
 
   .meter-col {
     position: fixed;
-    top: calc(108px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    top: calc(140px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
     bottom: calc(108px + env(safe-area-inset-bottom, 0px));
     left: calc(28px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
     right: auto;
@@ -1618,7 +1716,7 @@ html.needs-telegram .app { pointer-events: none; }
 
   .venue-rail {
     position: fixed;
-    top: calc(108px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    top: calc(140px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
     right: calc(16px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
     bottom: calc(108px + env(safe-area-inset-bottom, 0px));
     left: auto;
@@ -1692,6 +1790,26 @@ html.needs-telegram .app { pointer-events: none; }
   .stat { font-size: 22px; }
   .game-time { font-size: 16px; }
 
+  .craving {
+    width: min(440px, 38%);
+    margin: 10px auto 4px;
+  }
+
+  .craving-row {
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .craving-ico {
+    width: 20px;
+    height: 20px;
+  }
+
+  .craving-bar {
+    height: 8px;
+    margin-top: 6px;
+  }
+
   .character {
     max-width: min(38vw, 480px);
     max-height: min(64dvh, 700px);
@@ -1701,7 +1819,7 @@ html.needs-telegram .app { pointer-events: none; }
   .place { font-size: 18px; }
 
   .meter-col {
-    top: calc(120px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    top: calc(152px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
     bottom: calc(120px + env(safe-area-inset-bottom, 0px));
     left: calc(36px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
     width: 44px;
@@ -1720,7 +1838,7 @@ html.needs-telegram .app { pointer-events: none; }
   .meter-pct { font-size: 13px; }
 
   .venue-rail {
-    top: calc(120px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    top: calc(152px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
     right: calc(20px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
     bottom: calc(120px + env(safe-area-inset-bottom, 0px));
     width: 72px;
@@ -1748,6 +1866,19 @@ html.needs-telegram .app { pointer-events: none; }
   .venue-btn:hover,
   .phone:hover,
   .stat-money:hover { filter: brightness(1.08); }
+}
+
+@media (min-width: 700px) and (max-height: 920px) {
+  .craving { margin: 4px auto 16px; }
+  .craving-row { font-size: 13px; }
+  .craving-ico {
+    width: 17px;
+    height: 17px;
+  }
+  .craving-bar {
+    height: 6px;
+    margin-top: 4px;
+  }
 }
 
 @media (max-height: 700px) {

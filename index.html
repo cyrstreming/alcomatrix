@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#05060a">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css?v=59">
+  <link rel="stylesheet" href="styles.css?v=67">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. Светлая тема пока закрыта. */
@@ -95,6 +95,19 @@
       </div>
     </header>
 
+    <button type="button" class="craving" id="craving" aria-haspopup="dialog" aria-controls="cravingModal">
+      <div class="craving-row">
+        <svg class="craving-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path fill="currentColor" d="M7.2 3.2h9.6l-1.1 7.1c-.3 1.9-1.8 3.3-3.7 3.5V19h2.6c.5 0 .9.4.9.9s-.4.9-.9.9H9.4c-.5 0-.9-.4-.9-.9s.4-.9.9-.9H12v-5.2c-1.9-.2-3.4-1.6-3.7-3.5L7.2 3.2zm1.9 1.7.7 4.6h4.4l.7-4.6H9.1z"></path>
+        </svg>
+        <span class="craving-label">Желание нажраться</span>
+        <span class="craving-pct" id="cravingPct">0%</span>
+      </div>
+      <div class="craving-bar" id="cravingBar" role="meter" aria-label="Желание нажраться" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0%">
+        <div class="craving-fill is-low" id="cravingFill"></div>
+      </div>
+    </button>
+
     <main class="stage">
       <section class="screen screen-home" id="homeScreen">
       <p class="work-status" id="workStatus" hidden></p>
@@ -125,6 +138,7 @@
         <div class="map-plane">
           <img class="city-map city-map-light" src="img/картасветл.jpeg" alt="Карта города Светломорск" draggable="false">
           <img class="city-map city-map-dark" src="img/карта темн.jpeg" alt="Карта города Светломорск" draggable="false">
+          <img class="city-map city-map-wide" src="img/карта темн широк.jpeg" alt="Карта города Светломорск" draggable="false">
           <div class="map-markers" id="mapMarkers"></div>
         </div>
       </section>
@@ -505,6 +519,7 @@
         </div>
         <span class="mood-face" aria-hidden="true">☺</span>
       </div>
+      <p class="status-line" id="statusCraving">Желание нажраться: 0%</p>
       <p class="status-line" id="statusDrunk">Опьянение: 0.0% (Не пьян)</p>
     </div>
   </div>
@@ -532,6 +547,20 @@
     </div>
   </div>
 
+  <div class="overlay" id="cravingModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cravingTitle">
+      <div class="modal-head">
+        <h2 id="cravingTitle">Желание нажраться</h2>
+        <button type="button" class="icon-btn" id="closeCraving" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+      <p class="gate-text">Чтобы сбросить желание, нужно напиться до 4 степени опьянения. Постепенно от него избавиться нельзя, алкоголь сам по себе его не снижает.</p>
+    </div>
+  </div>
+
   <div class="overlay" id="themeDevModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="themeDevTitle">
       <div class="modal-head">
@@ -553,6 +582,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=64"></script>
+  <script src="app.js?v=70"></script>
 </body>
 </html>

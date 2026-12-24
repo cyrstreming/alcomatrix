@@ -8,6 +8,8 @@
   var TEST_STATE_KEY = "alcomatrix-tester-state";
   var MAP_W = 756;
   var MAP_H = 1344;
+  var MAP_WIDE_W = 1344;
+  var MAP_WIDE_H = 756;
   var MINUTE_MS = 10 * 1000;
   var MOVE_COST = 3;
   var REGEN_MINUTES = 6;
@@ -22,6 +24,9 @@
   var HP_DRAIN_ONLINE_MINUTES = 1;
   var HP_DRAIN_OFFLINE_MINUTES = 30;
   var WITHDRAWAL_HOURS = 54;
+  var CRAVING_REAL_HOURS = 36;
+  var CRAVING_DRAIN_MINUTES = 12;
+  var CRAVING_RESET_TENTHS = 750;
   var DEATH_FEE = 10;
   var DEATH_FEE_BALANCE = 100;
   var HEAL_PRICE = 5;
@@ -83,6 +88,8 @@
     regenMinutes: REGEN_MINUTES,
     withdrawal: 0,
     withdrawalAt: Date.now(),
+    cravingTenths: 0,
+    cravingAt: Date.now(),
     moodTenths: 0,
     drunkTenths: 0,
     drunkAt: Date.now(),
@@ -127,6 +134,12 @@
   var withdrawalEl = document.querySelector("#withdrawal");
   var withdrawalFill = document.querySelector("#withdrawalFill");
   var withdrawalPct = document.querySelector("#withdrawalPct");
+  var cravingFill = document.querySelector("#cravingFill");
+  var cravingPct = document.querySelector("#cravingPct");
+  var cravingBar = document.querySelector("#cravingBar");
+  var cravingButton = document.querySelector("#craving");
+  var cravingOverlay = document.querySelector("#cravingModal");
+  var closeCraving = document.querySelector("#closeCraving");
   var balanceButton = document.querySelector("#balanceButton");
   var overlay = document.querySelector("#balanceModal");
   var closeBalance = document.querySelector("#closeBalance");
@@ -241,6 +254,7 @@
   var statusWithdrawal = document.querySelector("#statusWithdrawal");
   var moodBar = document.querySelector("#moodBar");
   var moodFill = document.querySelector("#moodFill");
+  var statusCraving = document.querySelector("#statusCraving");
   var statusDrunk = document.querySelector("#statusDrunk");
   var closeStatus = document.querySelector("#closeStatus");
   var characterButton = document.querySelector("#characterButton");
@@ -503,6 +517,31 @@
     return Math.min(1000, Math.floor(elapsed / full * 1000));
   }
 
+  function cravingGameMinutes() {
+    return CRAVING_REAL_HOURS * 3600 / (MINUTE_MS / 1000);
+  }
+
+  function cravingTone(pct) {
+    if (pct >= 75) return "is-hot";
+    if (pct >= 50) return "is-high";
+    if (pct >= 25) return "is-mid";
+    return "is-low";
+  }
+
+  function paintCraving(tenths) {
+    var fill = Math.max(0, Math.min(100, (Number(tenths) || 0) / 10));
+    var shown = Math.round(fill);
+    if (cravingFill) {
+      cravingFill.style.width = fill + "%";
+      cravingFill.className = "craving-fill " + cravingTone(fill);
+    }
+    if (cravingPct) cravingPct.textContent = shown + "%";
+    if (cravingBar) {
+      cravingBar.setAttribute("aria-valuenow", String(shown));
+      cravingBar.setAttribute("aria-valuetext", shown + "%");
+    }
+  }
+
   function stepVital(value, at, until, stepMs, dir) {
     if (until <= at) return { value: value, at: at };
     if ((dir > 0 && value >= state.hpMax) || (dir < 0 && value <= 0)) return { value: value, at: until };
@@ -576,13 +615,42 @@
 
   function settleMind(now) {
     var at = stampOf(state.withdrawalAt, now);
+    var cravingAt = stampOf(state.cravingAt, now);
     var withdrawal = Math.max(0, Math.min(1000, Math.round(Number(state.withdrawal) * 10) || 0));
+    var craving = Math.max(0, Math.min(1000, Math.round(Number(state.cravingTenths) || 0)));
     var mood = clampMood(state.moodTenths);
     var drunkStart = Math.max(0, Math.round(Number(state.drunkTenths) || 0));
     var drunkAt = drunkClockAt(now);
     var t = at;
     var guard = 0;
     var fullAt = withdrawal >= 1000 ? at : 0;
+    var cravingFullAt = craving >= 1000 ? cravingAt : 0;
+    if (cravingAt < at) {
+      var catchT = cravingAt;
+      while (catchT < at && guard < 20000) {
+        guard += 1;
+        var catchLevel = drunkLevelAt(drunkStart, drunkAt, catchT);
+        var catchEnd = at;
+        if (catchLevel >= CRAVING_RESET_TENTHS) catchEnd = Math.min(at, drunkBelowAt(drunkStart, drunkAt, CRAVING_RESET_TENTHS));
+        if (catchEnd <= catchT) catchEnd = at;
+        var catchMinutes = (catchEnd - catchT) / MINUTE_MS;
+        if (catchMinutes > 0) {
+          if (catchLevel >= CRAVING_RESET_TENTHS) {
+            craving = 0;
+            cravingFullAt = 0;
+          } else if (craving < 1000) {
+            var catchMult = 1 - (mood / 10) / 200;
+            var catchPerMinute = (1000 / cravingGameMinutes()) * catchMult;
+            if (!cravingFullAt && catchPerMinute > 0) {
+              var catchNeed = (1000 - craving) / catchPerMinute;
+              if (catchNeed <= catchMinutes) cravingFullAt = catchT + catchNeed * MINUTE_MS;
+            }
+            craving = Math.min(1000, craving + catchMinutes * catchPerMinute);
+          }
+        }
+        catchT = catchEnd;
+      }
+    }
     while (t < now && guard < 20000) {
       guard += 1;
       var moodPct = mood / 10;
@@ -594,11 +662,12 @@
       var level = drunkLevelAt(drunkStart, drunkAt, t);
       var nextDrunkAt = now;
       if (level >= 250) nextDrunkAt = Math.min(now, drunkBelowAt(drunkStart, drunkAt, 250));
+      if (level >= CRAVING_RESET_TENTHS) nextDrunkAt = Math.min(nextDrunkAt, drunkBelowAt(drunkStart, drunkAt, CRAVING_RESET_TENTHS));
       var sliceEnd = Math.min(nextMoodAt, nextDrunkAt > t ? nextDrunkAt : now);
       var slice = sliceEnd - t;
       var minutes = slice / MINUTE_MS;
-      if (level < 250 && withdrawal < 1000 && minutes > 0) {
-        var mult = 1 - moodPct / 200;
+      var mult = 1 - moodPct / 200;
+      if (t >= at && level < 250 && withdrawal < 1000 && minutes > 0) {
         var perMinute = (1000 / (WITHDRAWAL_HOURS * 60)) * mult;
         if (!fullAt && perMinute > 0) {
           var minutesNeed = (1000 - withdrawal) / perMinute;
@@ -606,13 +675,32 @@
         }
         withdrawal = Math.min(1000, withdrawal + minutes * perMinute);
       }
+      if (t >= cravingAt && minutes > 0) {
+        if (level >= CRAVING_RESET_TENTHS) {
+          craving = 0;
+          cravingFullAt = 0;
+        } else if (craving < 1000) {
+          var cravingPerMinute = (1000 / cravingGameMinutes()) * mult;
+          if (!cravingFullAt && cravingPerMinute > 0) {
+            var cravingNeed = (1000 - craving) / cravingPerMinute;
+            if (cravingNeed <= minutes) cravingFullAt = t + cravingNeed * MINUTE_MS;
+          }
+          craving = Math.min(1000, craving + minutes * cravingPerMinute);
+        }
+      }
       mood = driftMood(mood, minutes);
       t = sliceEnd;
       if (slice <= 0) break;
     }
     withdrawal = Math.max(0, Math.min(1000, Math.round(withdrawal)));
+    craving = Math.max(0, Math.min(1000, Math.round(craving)));
     if (withdrawal >= 1000 && !fullAt) fullAt = now;
+    if (craving >= 1000 && !cravingFullAt) cravingFullAt = now;
     var drunkSettled = settledDrunk(now);
+    if (drunkDegree(drunkSettled.drunkTenths) >= 4) {
+      craving = 0;
+      cravingFullAt = 0;
+    }
     var work = workProgress(now);
     var paid = Number(state.workMood) || 0;
     var hours = 0;
@@ -620,6 +708,9 @@
     if (hours > paid) mood = clampMood(mood - (hours - paid) * FACTORY_MOOD);
     return {
       withdrawalTenths: Math.max(0, Math.min(1000, Math.round(withdrawal))),
+      cravingTenths: craving,
+      cravingAt: now,
+      cravingFullAt: cravingFullAt,
       moodTenths: clampMood(mood),
       drunkTenths: drunkSettled.drunkTenths,
       drunkAt: drunkSettled.drunkAt,
@@ -639,7 +730,7 @@
   function settledVitals() {
     var now = nowMs();
     if (state.dead) {
-      return { hp: 0, hpAt: state.hpAt, withdrawalAt: state.withdrawalAt, withdrawalTenths: 1000, moodTenths: state.moodTenths, drunkTenths: state.drunkTenths, drunkAt: state.drunkAt, dead: true };
+      return { hp: 0, hpAt: state.hpAt, withdrawalAt: state.withdrawalAt, withdrawalTenths: 1000, cravingTenths: state.cravingTenths, cravingAt: state.cravingAt, moodTenths: state.moodTenths, drunkTenths: state.drunkTenths, drunkAt: state.drunkAt, dead: true };
     }
     var mind = settleMind(now);
     var hp = Math.max(0, Math.min(state.hpMax, Math.floor(Number(state.hp) || 0)));
@@ -647,6 +738,7 @@
     var drunkStart = Math.max(0, Math.round(Number(state.drunkTenths) || 0));
     var drunkClock = drunkClockAt(now);
     var fullAt = Number(mind.fullAt) || 0;
+    var cravingFullAt = Number(mind.cravingFullAt) || 0;
     var onlineUntil = (!document.hidden && state.inApp) ? now + ONLINE_GRACE_MS : (state.inApp ? (Number(state.seenAt) || 0) + ONLINE_GRACE_MS : 0);
     var onlineEnd = Math.min(now, Math.max(hpAt, onlineUntil));
     var t = hpAt;
@@ -657,6 +749,7 @@
     while (hp > 0 && t < now && guard < 20000) {
       guard += 1;
       var full = fullAt > 0 && t >= fullAt;
+      var cravingFull = cravingFullAt > 0 && t >= cravingFullAt;
       var energyNow = energyLevelAt(t);
       var drunk = drunkLevelAt(drunkStart, drunkClock, t);
       var extra = extraDrainRate(energyNow, drunk);
@@ -675,17 +768,29 @@
         var hpRegenAt = drunkBelowAt(drunkStart, drunkClock, HP_REGEN_BLOCK_TENTHS);
         if (hpRegenAt > t && hpRegenAt < next) next = hpRegenAt;
       }
+      if (drunk >= CRAVING_RESET_TENTHS) {
+        var cravingResetAt = drunkBelowAt(drunkStart, drunkClock, CRAVING_RESET_TENTHS);
+        if (cravingResetAt > t && cravingResetAt < next) next = cravingResetAt;
+      }
       if (fullAt > t && fullAt < next) next = fullAt;
+      if (cravingFullAt > t && cravingFullAt < next) next = cravingFullAt;
       if (full && t < onlineEnd && onlineEnd < next) next = onlineEnd;
       if (next <= t) next = now;
       var step = 0;
       var dir = 0;
-      if (full || extra > 0) {
-        var drainMs = extra > 0 ? Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / extra) : 0;
+      if (full || extra > 0 || cravingFull) {
+        var rate = 0;
         if (full) {
-          step = (t < onlineEnd ? HP_DRAIN_ONLINE_MINUTES : HP_DRAIN_OFFLINE_MINUTES) * MINUTE_MS;
-          if (drainMs) step = Math.min(step, drainMs);
-        } else step = drainMs;
+          rate = 1 / (t < onlineEnd ? HP_DRAIN_ONLINE_MINUTES : HP_DRAIN_OFFLINE_MINUTES);
+          if (extra > 0) {
+            var extraStep = Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / extra);
+            rate = Math.max(rate, MINUTE_MS / extraStep);
+          }
+        } else if (extra > 0) {
+          rate = MINUTE_MS / Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / extra);
+        }
+        if (cravingFull) rate += 1 / CRAVING_DRAIN_MINUTES;
+        step = rate > 0 ? Math.max(HP_DRAIN_CAP_MS, MINUTE_MS / rate) : 0;
         dir = -1;
       } else if (hp < state.hpMax && drunk < HP_REGEN_BLOCK_TENTHS) {
         step = HP_REGEN_MINUTES * MINUTE_MS;
@@ -707,6 +812,8 @@
       hpAt: hpAt,
       withdrawalAt: mind.withdrawalAt,
       withdrawalTenths: mind.withdrawalTenths,
+      cravingTenths: mind.cravingTenths,
+      cravingAt: mind.cravingAt,
       moodTenths: mind.moodTenths,
       drunkTenths: mind.drunkTenths,
       drunkAt: mind.drunkAt,
@@ -721,6 +828,8 @@
     state.hpAt = vitals.hpAt;
     state.withdrawalAt = vitals.withdrawalAt;
     state.withdrawal = vitals.withdrawalTenths / 10;
+    state.cravingTenths = vitals.cravingTenths;
+    state.cravingAt = vitals.cravingAt;
     state.moodTenths = vitals.moodTenths;
     state.drunkTenths = vitals.drunkTenths;
     if (Number.isFinite(Number(vitals.drunkAt))) state.drunkAt = Number(vitals.drunkAt);
@@ -749,10 +858,11 @@
     withdrawalEl.setAttribute("aria-valuetext", (vitals.withdrawalTenths / 10).toFixed(1));
     if (withdrawalPct) withdrawalPct.textContent = (vitals.withdrawalTenths / 10).toFixed(1) + "%";
     withdrawalEl.classList.toggle("is-hot", vitals.withdrawalTenths > 950);
+    paintCraving(vitals.dead ? 0 : vitals.cravingTenths);
     var energy = settledPower().energy;
     var extra = extraDrainRate(energy, vitals.drunkTenths || 0);
-    if (!vitals.dead && vitals.hp > 0 && (vitals.withdrawalTenths >= 1000 || extra > 0)) paintTrend(hpTrend, "down");
-    else if (!vitals.dead && vitals.withdrawalTenths < 1000 && extra <= 0 && vitals.hp < state.hpMax && (vitals.drunkTenths || 0) < HP_REGEN_BLOCK_TENTHS) paintTrend(hpTrend, "up");
+    if (!vitals.dead && vitals.hp > 0 && (vitals.withdrawalTenths >= 1000 || extra > 0 || (vitals.cravingTenths || 0) >= 1000)) paintTrend(hpTrend, "down");
+    else if (!vitals.dead && vitals.withdrawalTenths < 1000 && extra <= 0 && (vitals.cravingTenths || 0) < 1000 && vitals.hp < state.hpMax && (vitals.drunkTenths || 0) < HP_REGEN_BLOCK_TENTHS) paintTrend(hpTrend, "up");
     else paintTrend(hpTrend, "");
     if (vitals.hp <= 0) noteDeath();
     if (!hospitalOverlay.hidden) paintHospital(false);
@@ -863,6 +973,7 @@
     collectTextNodes(document.querySelector("#placeModal"), nodes);
     collectTextNodes(document.querySelector("#venueModal"), nodes);
     collectTextNodes(document.querySelector("#balanceModal"), nodes);
+    collectTextNodes(document.querySelector("#cravingModal"), nodes);
     collectTextNodes(document.querySelector("#deathModal"), nodes);
     var slots = [];
     for (var n = 0; n < nodes.length; n++) {
@@ -1031,6 +1142,7 @@
     mapScreen.hidden = page !== "map";
     settingsScreen.hidden = page !== "settings";
     inventoryScreen.hidden = page !== "inventory";
+    if (cravingButton) cravingButton.hidden = page !== "home";
     stage.classList.toggle("show-settings", page === "settings");
     stage.classList.toggle("show-inventory", page === "inventory");
     stage.classList.toggle("show-map", page === "map");
@@ -1044,6 +1156,7 @@
     if (!statusOverlay.hidden) closeStatusModal(true);
     if (!energyOverlay.hidden) closeEnergyModal();
     if (!themeDevOverlay.hidden) closeThemeDevModal();
+    if (!cravingOverlay.hidden) closeCravingModal();
     if (page === "map") {
       holdTelegram();
       window.requestAnimationFrame(function () { layoutMap(true); });
@@ -1056,20 +1169,40 @@
   }
 
   /* Карта больше окна над меню: её двигают, а не ужимают в рамку. */
+  function mapIsWide() {
+    return document.documentElement.classList.contains("theme-dark") &&
+      window.matchMedia("(min-width: 700px) and (orientation: landscape)").matches;
+  }
+
+  function mapSpace() {
+    return mapIsWide() ? { w: MAP_WIDE_W, h: MAP_WIDE_H } : { w: MAP_W, h: MAP_H };
+  }
+
   function mapSample() {
+    var wide = mapIsWide();
     for (var i = 0; i < mapImages.length; i++) {
-      if (mapImages[i].naturalWidth) return mapImages[i];
+      var img = mapImages[i];
+      if (!img.naturalWidth) continue;
+      if (wide && img.classList.contains("city-map-wide")) return img;
+      if (!wide && img.classList.contains("city-map-dark") && document.documentElement.classList.contains("theme-dark")) return img;
+      if (!wide && img.classList.contains("city-map-light") && !document.documentElement.classList.contains("theme-dark")) return img;
+    }
+    for (var j = 0; j < mapImages.length; j++) {
+      if (mapImages[j].naturalWidth) return mapImages[j];
     }
     return null;
   }
 
+  function mapViewBox() {
+    return { w: mapScreen.clientWidth, h: mapScreen.clientHeight };
+  }
+
   function clampMap() {
-    var viewW = mapScreen.clientWidth;
-    var viewH = mapScreen.clientHeight;
-    if (mapW <= viewW) mapX = (viewW - mapW) / 2;
-    else mapX = Math.min(0, Math.max(viewW - mapW, mapX));
-    if (mapH <= viewH) mapY = (viewH - mapH) / 2;
-    else mapY = Math.min(0, Math.max(viewH - mapH, mapY));
+    var view = mapViewBox();
+    if (mapW <= view.w) mapX = (view.w - mapW) / 2;
+    else mapX = Math.min(0, Math.max(view.w - mapW, mapX));
+    if (mapH <= view.h) mapY = (view.h - mapH) / 2;
+    else mapY = Math.min(0, Math.max(view.h - mapH, mapY));
   }
 
   function paintMap() {
@@ -1078,21 +1211,22 @@
 
   function layoutMap(reset) {
     if (mapScreen.hidden) return;
+    syncMapMode();
     var sample = mapSample();
-    var viewW = mapScreen.clientWidth;
-    var viewH = mapScreen.clientHeight;
-    if (!sample || !viewW || !viewH) return;
-    var scale = Math.max(viewW / sample.naturalWidth, viewH / sample.naturalHeight, 1);
+    var view = mapViewBox();
+    if (!sample || !view.w || !view.h) return;
+    var scale = Math.max(view.w / sample.naturalWidth, view.h / sample.naturalHeight, mapIsWide() ? 0 : 1);
     mapW = sample.naturalWidth * scale;
     mapH = sample.naturalHeight * scale;
-    mapPlane.style.setProperty("--map-unit", (mapW / MAP_W) + "px");
+    mapPlane.style.setProperty("--map-unit", (mapW / mapSpace().w) + "px");
+    mapPlane.classList.toggle("is-wide", mapIsWide());
     for (var i = 0; i < mapImages.length; i++) {
       mapImages[i].style.width = mapW + "px";
       mapImages[i].style.height = mapH + "px";
     }
     if (reset) {
-      mapX = (viewW - mapW) / 2;
-      mapY = 0;
+      mapX = (view.w - mapW) / 2;
+      mapY = mapIsWide() ? (view.h - mapH) / 2 : 0;
     }
     clampMap();
     paintMap();
@@ -1147,6 +1281,10 @@
       if (!mapScreen.hidden) layoutMap(false);
     }).observe(mapScreen);
   }
+
+  window.addEventListener("resize", function () {
+    syncMapMode();
+  });
 
   function applyTheme() {
     var dark = themeIsDark();
@@ -1210,6 +1348,7 @@
     else if (!shopOverlay.hidden) closeShopModal(false);
     else if (!placeOverlay.hidden) closePlaceModal(false);
     else if (!themeDevOverlay.hidden) closeThemeDevModal();
+    else if (!cravingOverlay.hidden) closeCravingModal();
     else if (!overlay.hidden) closeBalanceModal();
   });
 
@@ -1309,7 +1448,8 @@
   var DISTRICTS = [
     {
       name: "Старый город",
-      x: 92, y: 616, w: 72, h: 40,
+      x: 94, y: 616, w: 69, h: 40,
+      wide: { x: 430, y: 349, w: 52, h: 29 },
       places: [
         ["coin", "Аукцион"],
         ["factory", "Завод", true],
@@ -1321,7 +1461,8 @@
     },
     {
       name: "Западные кварталы",
-      x: 56, y: 872, w: 96, h: 40,
+      x: 58, y: 875, w: 95, h: 35,
+      wide: { x: 405, y: 494, w: 72, h: 25 },
       places: [
         ["fist", "Переулок кулаков"],
         ["bread", "Продуктовый магазин", true]
@@ -1329,7 +1470,8 @@
     },
     {
       name: "Южный район",
-      x: 204, y: 1164, w: 72, h: 40,
+      x: 204, y: 1167, w: 68, h: 34,
+      wide: { x: 522, y: 656, w: 53, h: 25 },
       places: [
         ["glass", "Бар"],
         ["bottle", "Алкогольный магазин", true],
@@ -1340,12 +1482,14 @@
     },
     {
       name: "Княжий остров",
-      x: 396, y: 744, w: 76, h: 40,
+      x: 399, y: 749, w: 73, h: 34,
+      wide: { x: 680, y: 423, w: 55, h: 25 },
       places: [["glass", "Бар"]]
     },
     {
       name: "Центральный район",
-      x: 416, y: 552, w: 128, h: 40,
+      x: 415, y: 552, w: 128, h: 38,
+      wide: { x: 694, y: 313, w: 97, h: 27 },
       places: [
         ["ambulance", "Больница", true],
         ["bottle", "Алкогольный магазин", true],
@@ -1356,11 +1500,11 @@
         ["dumbbell", "Зал"]
       ]
     },
-    { name: "Северные холмы", x: 468, y: 212, w: 88, h: 40, places: [] },
-    { name: "Светломорская бухта", x: 69, y: 417, w: 178, h: 41, places: [], closed: true },
-    { name: "Порт и судоверфи", x: 600, y: 744, w: 108, h: 40, places: [] },
-    { name: "Ботанический сад", x: 208, y: 948, w: 140, h: 48, places: [] },
-    { name: "Мыс Светлый", x: 564, y: 1056, w: 84, h: 40, places: [] }
+    { name: "Северные холмы", x: 467, y: 214, w: 90, h: 34, places: [], wide: { x: 733, y: 124, w: 68, h: 25 } },
+    { name: "Светломорская бухта", x: 69, y: 417, w: 179, h: 42, places: [], closed: true, wide: { x: 271, y: 248, w: 146, h: 33 } },
+    { name: "Порт и судоверфи", x: 602, y: 747, w: 102, h: 37, places: [], wide: { x: 847, y: 422, w: 78, h: 27 } },
+    { name: "Ботанический сад", x: 209, y: 953, w: 136, h: 41, places: [], wide: { x: 526, y: 537, w: 103, h: 30 } },
+    { name: "Мыс Светлый", x: 566, y: 1057, w: 80, h: 34, places: [], wide: { x: 818, y: 595, w: 61, h: 25 } }
   ];
 
   function badge(kind) {
@@ -1381,20 +1525,26 @@
     return !!districtByName(name);
   }
 
+  function districtBox(spot) {
+    if (mapIsWide() && spot.wide) return spot.wide;
+    return spot;
+  }
+
   function buildMarkers() {
-    var gutter = 34;
-    var pad = 4;
+    var space = mapSpace();
+    mapMarkers.textContent = "";
     for (var i = 0; i < DISTRICTS.length; i++) {
       var spot = DISTRICTS[i];
+      var box = districtBox(spot);
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "spot";
       btn.dataset.place = spot.name;
       btn.setAttribute("aria-label", spot.name);
-      btn.style.left = ((spot.x - gutter - pad) / MAP_W * 100) + "%";
-      btn.style.top = ((spot.y - pad) / MAP_H * 100) + "%";
-      btn.style.width = ((spot.w + gutter + pad * 2) / MAP_W * 100) + "%";
-      btn.style.height = ((spot.h + pad * 2) / MAP_H * 100) + "%";
+      btn.style.left = (box.x / space.w * 100) + "%";
+      btn.style.top = (box.y / space.h * 100) + "%";
+      btn.style.width = (box.w / space.w * 100) + "%";
+      btn.style.height = (box.h / space.h * 100) + "%";
       var icons = "";
       for (var j = 0; j < spot.places.length; j++) icons += badge(spot.places[j][0]);
       btn.innerHTML = '<span class="spot-here">' + badge("person") + "</span>" +
@@ -1413,6 +1563,18 @@
       }
       mapMarkers.appendChild(btn);
     }
+  }
+
+  var mapWideOn = null;
+
+  function syncMapMode() {
+    var wide = mapIsWide();
+    if (mapWideOn === wide) return;
+    mapWideOn = wide;
+    buildMarkers();
+    paintIcons();
+    markHere();
+    if (!mapScreen.hidden) layoutMap(true);
   }
 
   function markHere() {
@@ -1506,7 +1668,7 @@
     var now = Date.now();
     var saved = {
       location: HOME_PLACE, spot: "", energy: 100, energyAt: now, money: 0, workHours: 0, workStarted: 0, workEnergy: 0,
-      hp: 100, hpAt: now, withdrawalAt: now, withdrawal: 0, moodTenths: 0, drunkTenths: 0, drunkAt: now,
+      hp: 100, hpAt: now, withdrawalAt: now, withdrawal: 0, cravingTenths: 0, cravingAt: now, moodTenths: 0, drunkTenths: 0, drunkAt: now,
       inventory: {}, opened: {}, openId: "", openMl: 0, openPrice: 0, workMood: 0, drinkLog: [],
       dead: false, deathFee: 0, seenAt: now, inApp: false
     };
@@ -1529,6 +1691,9 @@
         if (Number.isFinite(Number(data.withdrawalAt))) saved.withdrawalAt = Number(data.withdrawalAt);
         if (Number.isFinite(Number(data.withdrawal))) saved.withdrawal = Number(data.withdrawal);
         else saved.withdrawal = withdrawalTenths(saved.withdrawalAt, now) / 10;
+        if (Number.isFinite(Number(data.cravingTenths))) saved.cravingTenths = Number(data.cravingTenths);
+        if (Number.isFinite(Number(data.cravingAt))) saved.cravingAt = Number(data.cravingAt);
+        else saved.cravingAt = now;
         if (Number.isFinite(Number(data.moodTenths))) saved.moodTenths = Number(data.moodTenths);
         if (Number.isFinite(Number(data.drunkTenths))) saved.drunkTenths = Number(data.drunkTenths);
         if (Number.isFinite(Number(data.drunkAt))) saved.drunkAt = Number(data.drunkAt);
@@ -1569,6 +1734,8 @@
         hpAt: vitals.hpAt,
         withdrawalAt: vitals.withdrawalAt,
         withdrawal: vitals.withdrawalTenths / 10,
+        cravingTenths: vitals.cravingTenths,
+        cravingAt: vitals.cravingAt,
         moodTenths: vitals.moodTenths,
         drunkTenths: vitals.drunkTenths,
         drunkAt: vitals.drunkAt,
@@ -1604,6 +1771,9 @@
     if (Number.isFinite(Number(data.hpAt))) state.hpAt = Number(data.hpAt);
     if (Number.isFinite(Number(data.withdrawalAt))) state.withdrawalAt = Number(data.withdrawalAt);
     if (Number.isFinite(Number(data.withdrawalTenths))) state.withdrawal = Number(data.withdrawalTenths) / 10;
+    if (Number.isFinite(Number(data.cravingTenths))) state.cravingTenths = Number(data.cravingTenths);
+    if (Number.isFinite(Number(data.cravingAt))) state.cravingAt = Number(data.cravingAt);
+    else state.cravingAt = nowMs();
     if (Number.isFinite(Number(data.moodTenths))) state.moodTenths = Number(data.moodTenths);
     if (Number.isFinite(Number(data.drunkTenths))) state.drunkTenths = Number(data.drunkTenths);
     if (Number.isFinite(Number(data.drunkAt))) state.drunkAt = Number(data.drunkAt);
@@ -1918,7 +2088,7 @@
   }
 
   function modalBusy() {
-    return !overlay.hidden || !placeOverlay.hidden || !venueOverlay.hidden || !factoryOverlay.hidden || !energyOverlay.hidden || !themeDevOverlay.hidden || !hospitalOverlay.hidden || !deathOverlay.hidden || !shopOverlay.hidden || !itemOverlay.hidden || !statusOverlay.hidden;
+    return !overlay.hidden || !placeOverlay.hidden || !venueOverlay.hidden || !factoryOverlay.hidden || !energyOverlay.hidden || !themeDevOverlay.hidden || !cravingOverlay.hidden || !hospitalOverlay.hidden || !deathOverlay.hidden || !shopOverlay.hidden || !itemOverlay.hidden || !statusOverlay.hidden;
   }
 
   function paintHospitalShop() {
@@ -2011,6 +2181,8 @@
     state.hp = 0;
     state.dead = true;
     state.withdrawal = 100;
+    state.cravingTenths = 0;
+    state.cravingAt = nowMs();
     state.drunkTenths = 0;
     state.drunkAt = nowMs();
     if (state.money > DEATH_FEE_BALANCE) {
@@ -2077,6 +2249,8 @@
       state.hpAt = nowMs();
       state.withdrawalAt = nowMs();
       state.withdrawal = RESPAWN_WITHDRAWAL;
+      state.cravingTenths = 0;
+      state.cravingAt = nowMs();
       state.drunkTenths = 0;
       state.drunkAt = nowMs();
       if (settledPower().energy < 0) {
@@ -2208,6 +2382,21 @@
     energyOverlay.classList.remove("is-shown");
     energyOverlay.hidden = true;
     if (overlay.hidden && placeOverlay.hidden && venueOverlay.hidden && factoryOverlay.hidden) document.body.classList.remove("modal-open");
+  }
+
+  function openCravingModal() {
+    if (state.dead) return;
+    cravingOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { cravingOverlay.classList.add("is-shown"); });
+    closeCraving.focus();
+  }
+
+  function closeCravingModal() {
+    cravingOverlay.classList.remove("is-shown");
+    cravingOverlay.hidden = true;
+    if (!modalBusy()) document.body.classList.remove("modal-open");
+    if (cravingButton) cravingButton.focus();
   }
 
   function openThemeDevModal() {
@@ -2766,6 +2955,10 @@
     state.drunkAt = nowMs();
     state.withdrawal = Math.max(0, state.withdrawal - effect.withdrawal);
     state.withdrawalAt = nowMs();
+    if (drunkDegree(state.drunkTenths) >= 4) {
+      state.cravingTenths = 0;
+      state.cravingAt = nowMs();
+    }
     var energy = power.energy + effect.energy;
     if (energy > state.energyMax) energy = state.energyMax;
     if (state.workHours) {
@@ -2935,6 +3128,7 @@
   function paintStatus() {
     var vitals = settledVitals();
     statusWithdrawal.textContent = "Ломка: " + (vitals.withdrawalTenths / 10).toFixed(1) + "%";
+    if (statusCraving) statusCraving.textContent = "Желание нажраться: " + Math.round((vitals.cravingTenths || 0) / 10) + "%";
     var mood = vitals.moodTenths / 10;
     moodBar.setAttribute("aria-valuenow", String(Math.round(mood)));
     if (mood >= 0) {
@@ -3006,6 +3200,11 @@
   shopTypeSort.addEventListener("change", paintShop);
   shopRaritySort.addEventListener("change", paintShop);
   characterButton.addEventListener("click", openStatus);
+  if (cravingButton) cravingButton.addEventListener("click", openCravingModal);
+  if (closeCraving) closeCraving.addEventListener("click", closeCravingModal);
+  if (cravingOverlay) cravingOverlay.addEventListener("click", function (event) {
+    if (event.target === cravingOverlay) closeCravingModal();
+  });
 
   buildMarkers();
   if (localTester()) {
@@ -3023,6 +3222,8 @@
     state.hpAt = tester.hpAt;
     state.withdrawalAt = tester.withdrawalAt;
     state.withdrawal = tester.withdrawal;
+    state.cravingTenths = tester.cravingTenths;
+    state.cravingAt = tester.cravingAt;
     state.moodTenths = tester.moodTenths;
     state.drunkTenths = tester.drunkTenths;
     state.drunkAt = tester.drunkAt;
@@ -3040,6 +3241,8 @@
       state.hpAt = loaded.hpAt;
       state.withdrawalAt = loaded.withdrawalAt;
       state.withdrawal = loaded.withdrawalTenths / 10;
+      state.cravingTenths = loaded.cravingTenths;
+      state.cravingAt = loaded.cravingAt;
       state.moodTenths = loaded.moodTenths;
       state.drunkTenths = loaded.drunkTenths;
       state.drunkAt = loaded.drunkAt;
@@ -3082,9 +3285,10 @@
   });
   paintThemeButtons();
   applyTheme();
+  syncMapMode();
 
   function preloadImages() {
-    var urls = ["img/гг.PNG", "img/1ЛИЦО.png", "img/картасветл.jpeg", "img/карта темн.jpeg"];
+    var urls = ["img/гг.PNG", "img/1ЛИЦО.png", "img/картасветл.jpeg", "img/карта темн.jpeg", "img/карта темн широк.jpeg"];
     for (var key in ICONS) urls.push("img/" + ICONS[key]);
     for (var lightKey in ICONS_LIGHT) urls.push("img/" + ICONS_LIGHT[lightKey]);
     for (var itemId in ITEMS) urls.push("img/" + ITEMS[itemId].file);
