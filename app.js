@@ -2962,30 +2962,55 @@
   function boot() {
     var started = Date.now();
     var bootEl = document.querySelector("#boot");
-    var pageReady = waitForPage();
-    var jobs = [pageReady, preloadImages(), syncClock()];
-    if (telegramUser()) jobs.push(loadPlayer());
-    if (document.fonts && document.fonts.ready) jobs.push(document.fonts.ready.catch(function () {}));
-    var ready = Promise.all(jobs);
-    var limit = new Promise(function (resolve) { window.setTimeout(resolve, 10000); });
-    Promise.race([ready, limit]).then(function () {
-      return pageReady;
-    }).then(function () {
+    var skipBtn = document.querySelector("#bootSkip");
+    var finished = false;
+    var skipTimer = 0;
+
+    function finishBoot() {
+      if (finished) return;
+      finished = true;
+      if (skipTimer) window.clearTimeout(skipTimer);
       render();
       renderClock();
       renderVenues();
       markHere();
-      return settleLayout();
-    }).then(waitViewport).then(settleLayout).then(function () {
-      var rest = 400 - (Date.now() - started);
-      if (rest > 0) return new Promise(function (resolve) { window.setTimeout(resolve, rest); });
-    }).then(function () {
       document.documentElement.classList.remove("is-booting");
       if (state.dead) openDeath();
       if (!bootEl) return;
       bootEl.classList.add("is-done");
       window.setTimeout(function () { bootEl.hidden = true; }, 280);
-    });
+    }
+
+    function showSkip() {
+      if (finished || !skipBtn) return;
+      skipBtn.classList.add("is-shown");
+    }
+
+    if (skipBtn) skipBtn.addEventListener("click", finishBoot);
+    skipTimer = window.setTimeout(showSkip, 10000);
+
+    var pageReady = waitForPage();
+    var jobs = [pageReady, preloadImages(), syncClock()];
+    if (telegramUser()) jobs.push(loadPlayer());
+    if (document.fonts && document.fonts.ready) jobs.push(document.fonts.ready.catch(function () {}));
+    Promise.all(jobs).then(function () {
+      if (finished) return;
+      render();
+      renderClock();
+      renderVenues();
+      markHere();
+      return settleLayout();
+    }).then(function () {
+      if (finished) return;
+      return waitViewport();
+    }).then(function () {
+      if (finished) return;
+      return settleLayout();
+    }).then(function () {
+      if (finished) return;
+      var rest = 400 - (Date.now() - started);
+      if (rest > 0) return new Promise(function (resolve) { window.setTimeout(resolve, rest); });
+    }).then(finishBoot);
   }
 
   function holdTelegram() {
