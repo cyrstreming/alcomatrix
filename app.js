@@ -61,12 +61,12 @@
     "swan-05l": { name: "Silver Swan 0.5л", file: "Silver Swan 0.5л.png", type: "Водка", rarity: "очень хороший", ml: 500, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 115 } },
     "swan-1l": { name: "Silver Swan 1л", file: "Silver Swan 1л.png", type: "Водка", rarity: "очень хороший", ml: 1000, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 210 } },
     "swan-2l": { name: "Silver Swan 2л", file: "Silver Swan 2л.png", type: "Водка", rarity: "очень хороший", ml: 2000, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 400 } },
-    "forst-1l": { name: "Forstmeister 1л", file: "Forstmeister 1л.png", type: "Ликёр", rarity: "очень хороший", ml: 1000, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 229, "Штопор": 199 } },
-    "forst-05l": { name: "Forstmeister 0.5л", file: "Forstmeister 0.5л.png", type: "Ликёр", rarity: "очень хороший", ml: 500, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 125, "Штопор": 96 } },
+    "forst-1l": { name: "Forstmeister 1л", file: "Forstmeister 1л.png", type: "Ликёр", rarity: "хороший", ml: 1000, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 229, "Штопор": 199 } },
+    "forst-05l": { name: "Forstmeister 0.5л", file: "Forstmeister 0.5л.png", type: "Ликёр", rarity: "хороший", ml: 500, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 125, "Штопор": 96 } },
     "troitskoe-wheat": { name: "Троицкое Пшеничное 0.9л", file: "Троицкое Пшеничное 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -2, moodMl: 100, energy: -1, energyMl: 100, prices: { "Декантер": 10, "Закуток": 5, "Штопор": 6 } },
     "troitskoe-gold": { name: "Троицкое золотое 0.9л", file: "Троицкое золотое 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 10, "Закуток": 5, "Штопор": 6 } },
     "troitskoe-porter": { name: "Троицкое Портер 0.9л", file: "Троицкое Портер 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 6.5, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 11, "Закуток": 7, "Штопор": 7 } },
-    "enterosorb": { name: "Энтеросорб", file: "Энтеросорб.png", type: "Лекарство", rarity: "великолепный", size: "225г", whole: true, medicine: true, drunkReduce: 25, prices: { "Больница": 119 } }
+    "enterosorb": { name: "Энтеросорб", file: "Энтеросорб.png", type: "Лекарство", rarity: "очень хороший", size: "225г", whole: true, medicine: true, drunkReduce: 25, prices: { "Больница": 119 } }
   };
   var epochMs = null;
   var skewMs = 0;
@@ -125,6 +125,7 @@
   var gameTimeEl = document.querySelector("#gameTime");
   var withdrawalEl = document.querySelector("#withdrawal");
   var withdrawalFill = document.querySelector("#withdrawalFill");
+  var withdrawalPct = document.querySelector("#withdrawalPct");
   var balanceButton = document.querySelector("#balanceButton");
   var overlay = document.querySelector("#balanceModal");
   var closeBalance = document.querySelector("#closeBalance");
@@ -165,6 +166,8 @@
   var closeFactory = document.querySelector("#closeFactory");
   var energyOverlay = document.querySelector("#energyModal");
   var closeEnergy = document.querySelector("#closeEnergy");
+  var themeDevOverlay = document.querySelector("#themeDevModal");
+  var closeThemeDev = document.querySelector("#closeThemeDev");
   var hospitalOverlay = document.querySelector("#hospitalModal");
   var closeHospital = document.querySelector("#closeHospital");
   var hospitalHeal = document.querySelector("#hospitalHeal");
@@ -567,6 +570,7 @@
     var drunkAt = drunkClockAt(now);
     var t = at;
     var guard = 0;
+    var fullAt = withdrawal >= 1000 ? at : 0;
     while (t < now && guard < 20000) {
       guard += 1;
       var moodPct = mood / 10;
@@ -583,12 +587,19 @@
       var minutes = slice / MINUTE_MS;
       if (level < 250 && withdrawal < 1000 && minutes > 0) {
         var mult = 1 - moodPct / 200;
-        withdrawal = Math.min(1000, withdrawal + minutes * (1000 / (WITHDRAWAL_HOURS * 60)) * mult);
+        var perMinute = (1000 / (WITHDRAWAL_HOURS * 60)) * mult;
+        if (!fullAt && perMinute > 0) {
+          var minutesNeed = (1000 - withdrawal) / perMinute;
+          if (minutesNeed <= minutes) fullAt = t + minutesNeed * MINUTE_MS;
+        }
+        withdrawal = Math.min(1000, withdrawal + minutes * perMinute);
       }
       mood = driftMood(mood, minutes);
       t = sliceEnd;
       if (slice <= 0) break;
     }
+    withdrawal = Math.max(0, Math.min(1000, Math.round(withdrawal)));
+    if (withdrawal >= 1000 && !fullAt) fullAt = now;
     var drunkSettled = settledDrunk(now);
     var work = workProgress(now);
     var paid = Number(state.workMood) || 0;
@@ -601,7 +612,8 @@
       drunkTenths: drunkSettled.drunkTenths,
       drunkAt: drunkSettled.drunkAt,
       withdrawalAt: now,
-      workMood: work ? Math.max(paid, hours) : 0
+      workMood: work ? Math.max(paid, hours) : 0,
+      fullAt: fullAt
     };
   }
 
@@ -622,7 +634,7 @@
     var hpAt = stampOf(state.hpAt, now);
     var drunkStart = Math.max(0, Math.round(Number(state.drunkTenths) || 0));
     var drunkClock = drunkClockAt(now);
-    var full = mind.withdrawalTenths >= 1000;
+    var fullAt = Number(mind.fullAt) || 0;
     var onlineUntil = (!document.hidden && state.inApp) ? now + ONLINE_GRACE_MS : (state.inApp ? (Number(state.seenAt) || 0) + ONLINE_GRACE_MS : 0);
     var onlineEnd = Math.min(now, Math.max(hpAt, onlineUntil));
     var t = hpAt;
@@ -632,6 +644,7 @@
     var guard = 0;
     while (hp > 0 && t < now && guard < 20000) {
       guard += 1;
+      var full = fullAt > 0 && t >= fullAt;
       var energyNow = energyLevelAt(t);
       var drunk = drunkLevelAt(drunkStart, drunkClock, t);
       var extra = extraDrainRate(energyNow, drunk);
@@ -646,6 +659,7 @@
         var regenAt = drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS);
         if (regenAt > t && regenAt < next) next = regenAt;
       }
+      if (fullAt > t && fullAt < next) next = fullAt;
       if (full && t < onlineEnd && onlineEnd < next) next = onlineEnd;
       if (next <= t) next = now;
       var step = 0;
@@ -705,6 +719,7 @@
     withdrawalEl.classList.remove("is-hot");
     withdrawalEl.setAttribute("aria-valuenow", "0.0");
     withdrawalEl.setAttribute("aria-valuetext", "0.0");
+    if (withdrawalPct) withdrawalPct.textContent = "0.0%";
   }
 
   function renderVitals() {
@@ -716,6 +731,7 @@
     withdrawalFill.style.height = fill + "%";
     withdrawalEl.setAttribute("aria-valuenow", (vitals.withdrawalTenths / 10).toFixed(1));
     withdrawalEl.setAttribute("aria-valuetext", (vitals.withdrawalTenths / 10).toFixed(1));
+    if (withdrawalPct) withdrawalPct.textContent = (vitals.withdrawalTenths / 10).toFixed(1) + "%";
     withdrawalEl.classList.toggle("is-hot", vitals.withdrawalTenths > 950);
     var energy = settledPower().energy;
     var extra = extraDrainRate(energy, vitals.drunkTenths || 0);
@@ -787,11 +803,8 @@
   }
 
   function readTheme() {
-    try {
-      var saved = localStorage.getItem(THEME_KEY);
-      if (saved === "light" || saved === "dark" || saved === "system") return saved;
-    } catch (error) { /* хранилище недоступно */ }
-    return "system";
+    try { localStorage.setItem(THEME_KEY, "dark"); } catch (error) { /* хранилище недоступно */ }
+    return "dark";
   }
 
   function systemDark() {
@@ -816,9 +829,13 @@
   }
 
   function setThemeChoice(next) {
-    if (next !== "light" && next !== "dark" && next !== "system") return;
-    themeChoice = next;
-    try { localStorage.setItem(THEME_KEY, next); } catch (error) { /* хранилище недоступно */ }
+    if (next === "light") {
+      openThemeDevModal();
+      return;
+    }
+    if (next !== "dark" && next !== "light" && next !== "system") return;
+    themeChoice = "dark";
+    try { localStorage.setItem(THEME_KEY, "dark"); } catch (error) { /* хранилище недоступно */ }
     applyTheme();
     paintThemeButtons();
   }
@@ -847,6 +864,7 @@
     if (!itemOverlay.hidden) closeItemModal(true);
     if (!statusOverlay.hidden) closeStatusModal(true);
     if (!energyOverlay.hidden) closeEnergyModal();
+    if (!themeDevOverlay.hidden) closeThemeDevModal();
     if (page === "map") {
       holdTelegram();
       window.requestAnimationFrame(function () { layoutMap(true); });
@@ -1012,6 +1030,7 @@
     else if (!statusOverlay.hidden) closeStatusModal(false);
     else if (!shopOverlay.hidden) closeShopModal(false);
     else if (!placeOverlay.hidden) closePlaceModal(false);
+    else if (!themeDevOverlay.hidden) closeThemeDevModal();
     else if (!overlay.hidden) closeBalanceModal();
   });
 
@@ -1720,7 +1739,7 @@
   }
 
   function modalBusy() {
-    return !overlay.hidden || !placeOverlay.hidden || !venueOverlay.hidden || !factoryOverlay.hidden || !energyOverlay.hidden || !hospitalOverlay.hidden || !deathOverlay.hidden || !shopOverlay.hidden || !itemOverlay.hidden || !statusOverlay.hidden;
+    return !overlay.hidden || !placeOverlay.hidden || !venueOverlay.hidden || !factoryOverlay.hidden || !energyOverlay.hidden || !themeDevOverlay.hidden || !hospitalOverlay.hidden || !deathOverlay.hidden || !shopOverlay.hidden || !itemOverlay.hidden || !statusOverlay.hidden;
   }
 
   function paintHospitalShop() {
@@ -2012,6 +2031,19 @@
     if (overlay.hidden && placeOverlay.hidden && venueOverlay.hidden && factoryOverlay.hidden) document.body.classList.remove("modal-open");
   }
 
+  function openThemeDevModal() {
+    themeDevOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { themeDevOverlay.classList.add("is-shown"); });
+    closeThemeDev.focus();
+  }
+
+  function closeThemeDevModal() {
+    themeDevOverlay.classList.remove("is-shown");
+    themeDevOverlay.hidden = true;
+    if (!modalBusy()) document.body.classList.remove("modal-open");
+  }
+
   function applyLocalWorkStart(hours) {
     var power = settledPower();
     commitVitals();
@@ -2109,6 +2141,10 @@
   closeEnergy.addEventListener("click", closeEnergyModal);
   energyOverlay.addEventListener("click", function (event) {
     if (event.target === energyOverlay) closeEnergyModal();
+  });
+  closeThemeDev.addEventListener("click", closeThemeDevModal);
+  themeDevOverlay.addEventListener("click", function (event) {
+    if (event.target === themeDevOverlay) closeThemeDevModal();
   });
   closeHospital.addEventListener("click", function () { closeHospitalModal(false); });
   hospitalOverlay.addEventListener("click", function (event) {
@@ -2913,15 +2949,28 @@
     });
   }
 
+  function waitForPage() {
+    return new Promise(function (resolve) {
+      if (document.readyState === "complete") {
+        resolve();
+        return;
+      }
+      window.addEventListener("load", function () { resolve(); }, { once: true });
+    });
+  }
+
   function boot() {
     var started = Date.now();
     var bootEl = document.querySelector("#boot");
-    var jobs = [preloadImages(), syncClock()];
+    var pageReady = waitForPage();
+    var jobs = [pageReady, preloadImages(), syncClock()];
     if (telegramUser()) jobs.push(loadPlayer());
     if (document.fonts && document.fonts.ready) jobs.push(document.fonts.ready.catch(function () {}));
     var ready = Promise.all(jobs);
     var limit = new Promise(function (resolve) { window.setTimeout(resolve, 10000); });
     Promise.race([ready, limit]).then(function () {
+      return pageReady;
+    }).then(function () {
       render();
       renderClock();
       renderVenues();

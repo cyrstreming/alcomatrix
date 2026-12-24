@@ -94,12 +94,12 @@ const ITEMS = {
   "swan-05l": { name: "Silver Swan 0.5л", type: "Водка", rarity: "очень хороший", ml: 500, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 11500 } },
   "swan-1l": { name: "Silver Swan 1л", type: "Водка", rarity: "очень хороший", ml: 1000, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 21000 } },
   "swan-2l": { name: "Silver Swan 2л", type: "Водка", rarity: "очень хороший", ml: 2000, abv: 40, mood: 1, moodMl: 50, energy: 0, energyMl: 50, prices: { "Декантер": 40000 } },
-  "forst-1l": { name: "Forstmeister 1л", type: "Ликёр", rarity: "очень хороший", ml: 1000, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 22900, "Штопор": 19900 } },
-  "forst-05l": { name: "Forstmeister 0.5л", type: "Ликёр", rarity: "очень хороший", ml: 500, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 12500, "Штопор": 9600 } },
+  "forst-1l": { name: "Forstmeister 1л", type: "Ликёр", rarity: "хороший", ml: 1000, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 22900, "Штопор": 19900 } },
+  "forst-05l": { name: "Forstmeister 0.5л", type: "Ликёр", rarity: "хороший", ml: 500, abv: 35, mood: 1, moodMl: 50, energy: -1, energyMl: 50, prices: { "Декантер": 12500, "Штопор": 9600 } },
   "troitskoe-wheat": { name: "Троицкое Пшеничное 0.9л", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -2, moodMl: 100, energy: -1, energyMl: 100, prices: { "Декантер": 1000, "Закуток": 500, "Штопор": 600 } },
   "troitskoe-gold": { name: "Троицкое золотое 0.9л", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 1000, "Закуток": 500, "Штопор": 600 } },
   "troitskoe-porter": { name: "Троицкое Портер 0.9л", type: "Пиво", rarity: "обычный", ml: 900, abv: 6.5, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 1100, "Закуток": 700, "Штопор": 700 } },
-  "enterosorb": { name: "Энтеросорб", type: "Лекарство", rarity: "великолепный", whole: true, medicine: true, drunkReduce: 250, prices: { "Больница": 11900 } }
+  "enterosorb": { name: "Энтеросорб", type: "Лекарство", rarity: "очень хороший", whole: true, medicine: true, drunkReduce: 250, prices: { "Больница": 11900 } }
 };
 const encoder = new TextEncoder();
 var migrated = false;
@@ -489,12 +489,13 @@ function settleMind(row, now) {
   var mood = clampMood(row && row.mood);
   var drunkSettled = settledDrunk(row, now);
   if (!Number.isFinite(stored) || stored < 0) {
-    return { withdrawal: withdrawal, mood: mood, drunk: drunkSettled.drunk, drunkAt: drunkSettled.drunkAt, at: now };
+    return { withdrawal: withdrawal, mood: mood, drunk: drunkSettled.drunk, drunkAt: drunkSettled.drunkAt, at: now, fullAt: withdrawal >= 1000 ? at : 0 };
   }
   var drunkStart = clampDrunk(row && row.drunk);
   var drunkAt = drunkClockAt(row, now);
   var t = at;
   var guard = 0;
+  var fullAt = withdrawal >= 1000 ? at : 0;
   while (t < now && guard < 20000) {
     guard += 1;
     var moodPct = mood / 10;
@@ -511,18 +512,26 @@ function settleMind(row, now) {
     var minutes = slice / MINUTE_MS;
     if (level < 250 && withdrawal < 1000 && minutes > 0) {
       var mult = 1 - moodPct / 200;
-      withdrawal = Math.min(1000, withdrawal + minutes * (1000 / (WITHDRAWAL_HOURS * 60)) * mult);
+      var perMinute = (1000 / (WITHDRAWAL_HOURS * 60)) * mult;
+      if (!fullAt && perMinute > 0) {
+        var minutesNeed = (1000 - withdrawal) / perMinute;
+        if (minutesNeed <= minutes) fullAt = t + minutesNeed * MINUTE_MS;
+      }
+      withdrawal = Math.min(1000, withdrawal + minutes * perMinute);
     }
     mood = driftMood(mood, minutes);
     t = sliceEnd;
     if (slice <= 0) break;
   }
+  withdrawal = Math.max(0, Math.min(1000, Math.round(withdrawal)));
+  if (withdrawal >= 1000 && !fullAt) fullAt = now;
   return {
-    withdrawal: Math.max(0, Math.min(1000, Math.round(withdrawal))),
+    withdrawal: withdrawal,
     mood: clampMood(mood),
     drunk: drunkSettled.drunk,
     drunkAt: drunkSettled.drunkAt,
-    at: now
+    at: now,
+    fullAt: fullAt
   };
 }
 
@@ -578,7 +587,7 @@ function settleVitals(row, now, energy) {
   }
   var drunkStart = clampDrunk(row && row.drunk);
   var drunkClock = drunkClockAt(row, now);
-  var full = mind.withdrawal >= 1000;
+  var fullAt = Number(mind.fullAt) || 0;
   var onlineUntil = onlineUntilOf(row);
   var onlineEnd = Math.min(now, Math.max(hpAt, onlineUntil));
   var t = hpAt;
@@ -588,6 +597,7 @@ function settleVitals(row, now, energy) {
   var guard = 0;
   while (hp > 0 && t < now && guard < 20000) {
     guard += 1;
+    var full = fullAt > 0 && t >= fullAt;
     var level = energyLevelAt(row, t);
     var energyNow = level == null ? energy : level;
     var drunk = drunkLevelAt(drunkStart, drunkClock, t);
@@ -603,6 +613,7 @@ function settleVitals(row, now, energy) {
       var regenAt = drunkBelowAt(drunkStart, drunkClock, ENERGY_BLOCK_TENTHS);
       if (regenAt > t && regenAt < next) next = regenAt;
     }
+    if (fullAt > t && fullAt < next) next = fullAt;
     if (full && t < onlineEnd && onlineEnd < next) next = onlineEnd;
     if (next <= t) next = now;
     var step = 0;

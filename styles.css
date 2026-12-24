@@ -715,7 +715,7 @@ html.theme-light .item-effect-zero { color: var(--text); }
 
 .choice-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   padding: 4px;
   border-radius: 14px;
@@ -872,6 +872,18 @@ html.theme-dark .bottle-shine { opacity: 0.7; }
   background: color-mix(in srgb, var(--text) 8%, transparent);
   border: 1px solid var(--border);
   box-shadow: inset 0 1px 2px rgba(18, 24, 38, 0.12);
+}
+
+.meter-pct {
+  flex: 0 0 auto;
+  margin: 0;
+  width: max-content;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 
 .meter-fill {
@@ -1508,4 +1520,191 @@ html.needs-telegram .app { pointer-events: none; }
 
 @media (max-width: 380px) {
   .inv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 700px) {
+  .app {
+    width: 100%;
+    padding:
+      calc(14px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))
+      calc(22px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px))
+      calc(12px + env(safe-area-inset-bottom, 0px))
+      calc(22px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+  }
+
+  .app.is-map {
+    width: 100%;
+  }
+
+  .stat { font-size: 20px; }
+  .game-time { font-size: 15px; }
+
+  .phone {
+    width: 48px;
+    height: 48px;
+  }
+
+  .character {
+    max-width: min(46vw, 380px);
+    max-height: min(56dvh, 580px);
+  }
+
+  .nick { font-size: 22px; }
+  .place { font-size: 17px; }
+
+  .meter-col {
+    position: fixed;
+    top: calc(108px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    left: calc(28px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+    right: auto;
+    width: 40px;
+    gap: 8px;
+    z-index: 1;
+  }
+
+  .bottle {
+    width: 28px;
+    height: 64px;
+  }
+
+  .meter { width: 16px; }
+  .meter-pct { font-size: 12px; }
+
+  .venue-rail {
+    position: fixed;
+    top: calc(108px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    right: calc(16px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
+    bottom: calc(108px + env(safe-area-inset-bottom, 0px));
+    left: auto;
+    width: 64px;
+    gap: 8px;
+    z-index: 1;
+  }
+
+  .venue-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+  }
+
+  .venue-btn .spot-ico {
+    width: 36px;
+    height: 36px;
+  }
+
+  .dock {
+    width: min(560px, 100%);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .dock button {
+    gap: 4px;
+    padding: 8px 4px 7px;
+    font-size: 11px;
+  }
+
+  .dock button svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .app.is-map .dock {
+    right: auto;
+    left: 50%;
+    width: min(560px, calc(100% - 32px));
+    transform: translateX(-50%);
+  }
+
+  .screen-settings h1,
+  .screen-settings .panel {
+    width: min(560px, 100%);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  #invGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+  .modal { width: min(520px, 100%); }
+  .modal-shop,
+  .modal-item { width: min(600px, 100%); }
+
+  #shopGrid,
+  #hospitalGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1100px) {
+  .app {
+    width: 100%;
+    padding:
+      calc(18px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px))
+      calc(36px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px))
+      calc(16px + env(safe-area-inset-bottom, 0px))
+      calc(36px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+  }
+
+  .stat { font-size: 22px; }
+  .game-time { font-size: 16px; }
+
+  .character {
+    max-width: min(38vw, 480px);
+    max-height: min(64dvh, 700px);
+  }
+
+  .nick { font-size: 24px; }
+  .place { font-size: 18px; }
+
+  .meter-col {
+    top: calc(120px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+    left: calc(36px + var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+    width: 44px;
+  }
+
+  .bottle {
+    width: 32px;
+    height: 72px;
+  }
+
+  .meter {
+    width: 18px;
+    min-height: 120px;
+  }
+
+  .meter-pct { font-size: 13px; }
+
+  .venue-rail {
+    top: calc(120px + var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    right: calc(20px + var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
+    bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+    width: 72px;
+  }
+
+  .venue-btn {
+    width: 60px;
+    height: 60px;
+  }
+
+  .venue-btn .spot-ico {
+    width: 40px;
+    height: 40px;
+  }
+
+  #invGrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+  .modal-shop { width: min(680px, 100%); }
+  #shopGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .dock button:hover { color: var(--text); }
+  .dock button[aria-current="page"]:hover { color: var(--on-accent); }
+  .venue-btn:hover,
+  .phone:hover,
+  .stat-money:hover { filter: brightness(1.08); }
+}
+
+@media (max-height: 700px) {
+  .character { max-height: 42dvh; }
 }
