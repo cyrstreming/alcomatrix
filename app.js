@@ -180,6 +180,8 @@
   var closeFactory = document.querySelector("#closeFactory");
   var energyOverlay = document.querySelector("#energyModal");
   var closeEnergy = document.querySelector("#closeEnergy");
+  var workDrunkOverlay = document.querySelector("#workDrunkModal");
+  var closeWorkDrunk = document.querySelector("#closeWorkDrunk");
   var themeDevOverlay = document.querySelector("#themeDevModal");
   var closeThemeDev = document.querySelector("#closeThemeDev");
   var hospitalOverlay = document.querySelector("#hospitalModal");
@@ -345,10 +347,36 @@
   }
 
   /* Энергия копится от отметки energyAt: 10 единиц за игровой час. На заводе тратится 5 за час и восстанавливается по 1 за 90 игровых минут. */
+  function localWorkEnergyAt(at) {
+    var workedMin = Math.floor(Math.max(0, at - state.workStarted) / MINUTE_MS);
+    if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
+    var spent = Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES));
+    return regenEnergyAt(state.workEnergy - spent, state.workStarted, at, FACTORY_REGEN_MINUTES);
+  }
+
+  function workStopAt(now) {
+    if (!state.workHours || !state.workStarted) return 0;
+    var planned = state.workStarted + state.workHours * 60 * MINUTE_MS;
+    var limit = Math.min(now, planned);
+    var clock = drunkClockAt(now);
+    if (drunkDegree(drunkLevelAt(state.drunkTenths, clock, state.workStarted)) >= FACTORY_DRUNK_BLOCK) return state.workStarted;
+    var t = state.workStarted;
+    var guard = 0;
+    while (t < limit && guard < 2000) {
+      guard += 1;
+      var next = Math.min(limit, t + MINUTE_MS);
+      if (drunkDegree(drunkLevelAt(state.drunkTenths, clock, next)) >= FACTORY_DRUNK_BLOCK) return next;
+      if (localWorkEnergyAt(next) <= 0) return next;
+      t = next;
+    }
+    return planned;
+  }
+
   function workProgress(now) {
     if (!state.workHours || !state.workStarted) return null;
     var planned = state.workHours * 60 * MINUTE_MS;
-    var endAt = state.workStarted + planned;
+    var plannedEnd = state.workStarted + planned;
+    var endAt = Math.min(plannedEnd, workStopAt(now) || plannedEnd);
     var until = Math.min(now, endAt);
     var workedMin = Math.floor(Math.max(0, until - state.workStarted) / MINUTE_MS);
     if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
@@ -359,7 +387,8 @@
       spent: Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES)),
       earnedCents: Math.floor(workedMin / 60) * 250,
       done: now >= endAt,
-      endAt: endAt
+      endAt: endAt,
+      drunkStop: endAt < plannedEnd && drunkDegree(drunkLevelAt(state.drunkTenths, drunkClockAt(now), endAt)) >= FACTORY_DRUNK_BLOCK
     };
   }
 
@@ -385,12 +414,16 @@
   function settledPower() {
     var now = nowMs();
     var work = workProgress(now);
-    if (work && !work.done) return settleWorkPower(work.spent, now);
+    if (work && !work.done) {
+      var live = settleWorkPower(work.spent, now);
+      if (live.energy < 0) live.energy = 0;
+      return live;
+    }
     var base = state.energy;
     var at = state.energyAt;
     if (work && work.done) {
-      var endPower = settleWorkPower(state.workHours * FACTORY_ENERGY, work.endAt);
-      base = endPower.energy;
+      var endPower = settleWorkPower(work.spent, work.endAt);
+      base = Math.max(0, endPower.energy);
       at = work.endAt;
     }
     return regenPower(base, at, now);
@@ -416,14 +449,15 @@
     var now = nowMs();
     if (!Number.isFinite(at) || at > now) at = now;
     if (state.workHours && state.workStarted) {
-      var endAt = state.workStarted + state.workHours * 60 * MINUTE_MS;
+      var endAt = workStopAt(now);
       if (at < endAt) {
         var workedMin = Math.floor(Math.max(0, at - state.workStarted) / MINUTE_MS);
         if (workedMin > state.workHours * 60) workedMin = state.workHours * 60;
         var spent = Math.min(state.workHours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES));
-        return regenEnergyAt(state.workEnergy - spent, state.workStarted, at, FACTORY_REGEN_MINUTES);
+        return Math.max(0, regenEnergyAt(state.workEnergy - spent, state.workStarted, at, FACTORY_REGEN_MINUTES));
       }
-      var endEnergy = regenEnergyAt(state.workEnergy - state.workHours * FACTORY_ENERGY, state.workStarted, endAt, FACTORY_REGEN_MINUTES);
+      var endSpent = Math.min(state.workHours * FACTORY_ENERGY, Math.floor(Math.max(0, endAt - state.workStarted) / MINUTE_MS / FACTORY_ENERGY_MINUTES));
+      var endEnergy = Math.max(0, regenEnergyAt(state.workEnergy - endSpent, state.workStarted, endAt, FACTORY_REGEN_MINUTES));
       return regenEnergyAt(endEnergy, endAt, at);
     }
     return regenEnergyAt(state.energy, state.energyAt, at);
@@ -433,7 +467,7 @@
     var regenMin = state.regenMinutes || REGEN_MINUTES;
     var step = regenMin * MINUTE_MS;
     if (state.workHours && state.workStarted) {
-      var endAt = state.workStarted + state.workHours * 60 * MINUTE_MS;
+      var endAt = workStopAt(now);
       if (t < endAt) {
         var drainStep = FACTORY_ENERGY_MINUTES * MINUTE_MS;
         var workedMin = Math.floor(Math.max(0, t - state.workStarted) / MINUTE_MS);
@@ -469,7 +503,7 @@
       return below > t ? Math.min(now, below) : now;
     }
     var from = state.workHours && state.workStarted
-      ? state.workStarted + state.workHours * 60 * MINUTE_MS
+      ? workStopAt(now)
       : stampOf(state.energyAt, t);
     if (drunkDegree(drunkLevelAt(state.drunkTenths, clock, from)) >= 2) {
       from = Math.max(from, drunkBelowAt(state.drunkTenths, clock, ENERGY_BLOCK_TENTHS));
@@ -730,7 +764,7 @@
   function settledVitals() {
     var now = nowMs();
     if (state.dead) {
-      return { hp: 0, hpAt: state.hpAt, withdrawalAt: state.withdrawalAt, withdrawalTenths: 1000, cravingTenths: state.cravingTenths, cravingAt: state.cravingAt, moodTenths: state.moodTenths, drunkTenths: state.drunkTenths, drunkAt: state.drunkAt, dead: true };
+      return { hp: 0, hpAt: state.hpAt, withdrawalAt: state.withdrawalAt, withdrawalTenths: Math.max(0, Math.min(1000, Math.round((Number(state.withdrawal) || 0) * 10))), cravingTenths: state.cravingTenths, cravingAt: state.cravingAt, moodTenths: state.moodTenths, drunkTenths: state.drunkTenths, drunkAt: state.drunkAt, dead: true };
     }
     var mind = settleMind(now);
     var hp = Math.max(0, Math.min(state.hpMax, Math.floor(Number(state.hp) || 0)));
@@ -851,14 +885,14 @@
     var vitals = settledVitals();
     hpEl.textContent = vitals.hp + "/" + state.hpMax;
     var fill = Math.max(0, Math.min(100, vitals.withdrawalTenths / 10));
-    if (vitals.dead || vitals.withdrawalTenths >= 1000) fill = 100;
+    if (vitals.withdrawalTenths >= 1000) fill = 100;
     if (!vitals.dead && vitals.withdrawalTenths <= 0) fill = 0;
     withdrawalFill.style.height = fill + "%";
     withdrawalEl.setAttribute("aria-valuenow", (vitals.withdrawalTenths / 10).toFixed(1));
     withdrawalEl.setAttribute("aria-valuetext", (vitals.withdrawalTenths / 10).toFixed(1));
     if (withdrawalPct) withdrawalPct.textContent = (vitals.withdrawalTenths / 10).toFixed(1) + "%";
     withdrawalEl.classList.toggle("is-hot", vitals.withdrawalTenths > 950);
-    paintCraving(vitals.dead ? 0 : vitals.cravingTenths);
+    paintCraving(vitals.cravingTenths);
     var energy = settledPower().energy;
     var extra = extraDrainRate(energy, vitals.drunkTenths || 0);
     if (!vitals.dead && vitals.hp > 0 && (vitals.withdrawalTenths >= 1000 || extra > 0 || (vitals.cravingTenths || 0) >= 1000)) paintTrend(hpTrend, "down");
@@ -975,6 +1009,7 @@
     collectTextNodes(document.querySelector("#balanceModal"), nodes);
     collectTextNodes(document.querySelector("#cravingModal"), nodes);
     collectTextNodes(document.querySelector("#deathModal"), nodes);
+    collectTextNodes(document.querySelector("#workDrunkModal"), nodes);
     var slots = [];
     for (var n = 0; n < nodes.length; n++) {
       var text = nodes[n].nodeValue || "";
@@ -1157,6 +1192,7 @@
     if (!energyOverlay.hidden) closeEnergyModal();
     if (!themeDevOverlay.hidden) closeThemeDevModal();
     if (!cravingOverlay.hidden) closeCravingModal();
+    if (workDrunkOverlay && !workDrunkOverlay.hidden) closeWorkDrunkModal();
     if (page === "map") {
       holdTelegram();
       window.requestAnimationFrame(function () { layoutMap(true); });
@@ -1349,6 +1385,7 @@
     else if (!placeOverlay.hidden) closePlaceModal(false);
     else if (!themeDevOverlay.hidden) closeThemeDevModal();
     else if (!cravingOverlay.hidden) closeCravingModal();
+    else if (workDrunkOverlay && !workDrunkOverlay.hidden) closeWorkDrunkModal();
     else if (!overlay.hidden) closeBalanceModal();
   });
 
@@ -1794,6 +1831,7 @@
     if (!shopOverlay.hidden) paintShop();
     if (state.dead) openDeath();
     else closeDeath();
+    if (data.workDrunk) openWorkDrunkModal();
   }
 
   function postPlayer(body) {
@@ -2013,13 +2051,31 @@
     return whole + "." + String(frac).padStart(2, "0") + "$";
   }
 
+  function openWorkDrunkModal() {
+    if (!workDrunkOverlay || state.dead) return;
+    workDrunkOverlay.hidden = false;
+    document.body.classList.add("modal-open");
+    window.requestAnimationFrame(function () { workDrunkOverlay.classList.add("is-shown"); });
+    if (closeWorkDrunk) closeWorkDrunk.focus();
+  }
+
+  function closeWorkDrunkModal() {
+    if (!workDrunkOverlay || workDrunkOverlay.hidden) return;
+    workDrunkOverlay.classList.remove("is-shown");
+    workDrunkOverlay.hidden = true;
+    if (!modalBusy()) document.body.classList.remove("modal-open");
+  }
+
   function completeShift() {
     if (shiftClosing || !state.workHours) return;
     shiftClosing = true;
+    var ending = workProgress(nowMs());
+    var drunkStop = !!(ending && ending.drunkStop);
     if (localTester()) {
       applyLocalWorkFinish();
       shiftClosing = false;
       if (!factoryOverlay.hidden) showFactoryView();
+      if (drunkStop) openWorkDrunkModal();
       return;
     }
     var tg = window.Telegram && window.Telegram.WebApp;
@@ -2037,6 +2093,7 @@
       applyPlayer(data);
       shiftClosing = false;
       if (!factoryOverlay.hidden) showFactoryView();
+      if (data && data.workDrunk) openWorkDrunkModal();
     }).catch(function () {
       shiftClosing = false;
     });
@@ -2088,7 +2145,7 @@
   }
 
   function modalBusy() {
-    return !overlay.hidden || !placeOverlay.hidden || !venueOverlay.hidden || !factoryOverlay.hidden || !energyOverlay.hidden || !themeDevOverlay.hidden || !cravingOverlay.hidden || !hospitalOverlay.hidden || !deathOverlay.hidden || !shopOverlay.hidden || !itemOverlay.hidden || !statusOverlay.hidden;
+    return !overlay.hidden || !placeOverlay.hidden || !venueOverlay.hidden || !factoryOverlay.hidden || !energyOverlay.hidden || !themeDevOverlay.hidden || !cravingOverlay.hidden || !hospitalOverlay.hidden || !deathOverlay.hidden || !shopOverlay.hidden || !itemOverlay.hidden || !statusOverlay.hidden || !!(workDrunkOverlay && !workDrunkOverlay.hidden);
   }
 
   function paintHospitalShop() {
@@ -2180,8 +2237,7 @@
     }
     state.hp = 0;
     state.dead = true;
-    state.withdrawal = 100;
-    state.cravingTenths = 0;
+    if (state.cravingTenths >= 1000) state.cravingTenths = 900;
     state.cravingAt = nowMs();
     state.drunkTenths = 0;
     state.drunkAt = nowMs();
@@ -2249,7 +2305,6 @@
       state.hpAt = nowMs();
       state.withdrawalAt = nowMs();
       state.withdrawal = RESPAWN_WITHDRAWAL;
-      state.cravingTenths = 0;
       state.cravingAt = nowMs();
       state.drunkTenths = 0;
       state.drunkAt = nowMs();
@@ -2431,7 +2486,7 @@
     var power = settledPower();
     commitVitals();
     if (work) state.money += work.earnedCents / 100;
-    state.energy = power.energy;
+    state.energy = Math.max(0, power.energy);
     state.energyAt = work && work.done ? power.energyAt : nowMs();
     state.workHours = 0;
     state.workStarted = 0;
@@ -2446,7 +2501,7 @@
     if (state.workHours || factoryStart.disabled) return;
     if (state.spot !== "Завод") return;
     if (drunkDegree(settledDrunk(nowMs()).drunkTenths) >= FACTORY_DRUNK_BLOCK) {
-      factoryStatus.textContent = "При 3 степени опьянения и выше нельзя работать.";
+      factoryStatus.textContent = "Вы слишком пьяны для работы";
       return;
     }
     if (settledPower().energy < factoryHours * FACTORY_ENERGY) {
@@ -2466,7 +2521,7 @@
       factoryStart.disabled = false;
       if (!result.ok) {
         if (result.error === "energy") openEnergyModal();
-        else if (result.error === "drunk") factoryStatus.textContent = "При 3 степени опьянения и выше нельзя работать.";
+        else if (result.error === "drunk") factoryStatus.textContent = "Вы слишком пьяны для работы";
         else factoryStatus.textContent = "Не удалось начать работу.";
         return;
       }
@@ -2969,6 +3024,11 @@
       if (energy < 0 || energy >= state.energyMax) state.energyAt = nowMs();
     }
     if (energy < 0 || state.drunkTenths >= HP_REGEN_BLOCK_TENTHS) state.hpAt = nowMs();
+    if (state.workHours && (energy <= 0 || drunkDegree(state.drunkTenths) >= FACTORY_DRUNK_BLOCK)) {
+      var drunkStop = drunkDegree(state.drunkTenths) >= FACTORY_DRUNK_BLOCK;
+      applyLocalWorkFinish();
+      if (drunkStop) openWorkDrunkModal();
+    }
     if (fromOpen) {
       var bottle = state.opened[itemId];
       if (bottle) {
@@ -3201,6 +3261,10 @@
   shopRaritySort.addEventListener("change", paintShop);
   characterButton.addEventListener("click", openStatus);
   if (cravingButton) cravingButton.addEventListener("click", openCravingModal);
+  if (closeWorkDrunk) closeWorkDrunk.addEventListener("click", closeWorkDrunkModal);
+  if (workDrunkOverlay) workDrunkOverlay.addEventListener("click", function (event) {
+    if (event.target === workDrunkOverlay) closeWorkDrunkModal();
+  });
   if (closeCraving) closeCraving.addEventListener("click", closeCravingModal);
   if (cravingOverlay) cravingOverlay.addEventListener("click", function (event) {
     if (event.target === cravingOverlay) closeCravingModal();

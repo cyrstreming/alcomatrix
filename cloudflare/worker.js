@@ -342,8 +342,8 @@ function energyLevelAt(row, at) {
   if (!work) return settleEnergyAfterDrunk(startEnergy, row.energy_at, at, drunkStart, drunkClock, drunkNow).energy;
   var workUntil = Math.min(at, work.endAt);
   var workPower = settleWorkPower(startEnergy, work.started, workUntil, work.spent, drunkStart, drunkClock, drunkLevelAt(drunkStart, drunkClock, workUntil));
-  if (!work.done) return workPower.energy;
-  return settleEnergyAfterDrunk(workPower.energy, work.endAt, at, drunkStart, drunkClock, drunkNow).energy;
+  if (!work.done) return Math.max(0, workPower.energy);
+  return settleEnergyAfterDrunk(Math.max(0, workPower.energy), work.endAt, at, drunkStart, drunkClock, drunkNow).energy;
 }
 
 function nextEnergyChangeAt(row, t, now) {
@@ -394,14 +394,51 @@ function nextEnergyChangeAt(row, t, now) {
   return Math.min(now, next);
 }
 
+function workEnergyAt(row, at) {
+  var hours = Number(row && row.work_hours) || 0;
+  var started = Number(row && row.work_started) || 0;
+  var startEnergy = Number(row && row.energy);
+  if (!Number.isFinite(startEnergy)) startEnergy = ENERGY_MAX;
+  var workedMin = Math.floor(Math.max(0, at - started) / MINUTE_MS);
+  if (workedMin > hours * 60) workedMin = hours * 60;
+  var spent = Math.min(hours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES));
+  var drunkStart = clampDrunk(row && row.drunk);
+  var drunkClock = drunkClockAt(row, at);
+  return settleWorkPower(startEnergy, started, at, spent, drunkStart, drunkClock, drunkLevelAt(drunkStart, drunkClock, at)).energy;
+}
+
+function workStopAt(row, now) {
+  var hours = Number(row && row.work_hours) || 0;
+  var started = Number(row && row.work_started) || 0;
+  if (hours < 1 || hours > 8 || started <= 0) return 0;
+  var planned = started + hours * HOUR_MS;
+  var limit = Math.min(now, planned);
+  var drunkStart = clampDrunk(row && row.drunk);
+  var drunkClock = drunkClockAt(row, now);
+  if (drunkDegree(drunkLevelAt(drunkStart, drunkClock, started)) >= FACTORY_DRUNK_BLOCK) return started;
+  var t = started;
+  var guard = 0;
+  while (t < limit && guard < 2000) {
+    guard += 1;
+    var next = Math.min(limit, t + MINUTE_MS);
+    if (drunkDegree(drunkLevelAt(drunkStart, drunkClock, next)) >= FACTORY_DRUNK_BLOCK) return next;
+    if (workEnergyAt(row, next) <= 0) return next;
+    t = next;
+  }
+  return planned;
+}
+
 function workState(row, now) {
   var hours = Number(row && row.work_hours) || 0;
   var started = Number(row && row.work_started) || 0;
   if (hours < 1 || hours > 8 || started <= 0) return null;
-  var endAt = started + hours * HOUR_MS;
+  var plannedEnd = started + hours * HOUR_MS;
+  var endAt = Math.min(plannedEnd, workStopAt(row, now) || plannedEnd);
   var until = Math.min(now, endAt);
   var workedMin = Math.floor(Math.max(0, until - started) / MINUTE_MS);
   if (workedMin > hours * 60) workedMin = hours * 60;
+  var drunkStart = clampDrunk(row && row.drunk);
+  var drunkClock = drunkClockAt(row, now);
   return {
     hours: hours,
     started: started,
@@ -409,7 +446,8 @@ function workState(row, now) {
     workedMin: workedMin,
     spent: Math.min(hours * FACTORY_ENERGY, Math.floor(workedMin / FACTORY_ENERGY_MINUTES)),
     earned: Math.floor(workedMin / 60) * FACTORY_PAY,
-    done: now >= endAt
+    done: now >= endAt,
+    drunkStop: endAt < plannedEnd && drunkDegree(drunkLevelAt(drunkStart, drunkClock, endAt)) >= FACTORY_DRUNK_BLOCK
   };
 }
 
@@ -678,16 +716,18 @@ function settleVitals(row, now, energy) {
   hp = Math.max(0, Math.min(HP_MAX, Math.floor(hp)));
   var hpAt = stampOf(row && row.hp_at, now);
   if (dead) {
+    var deadWithdrawal = Number(row && row.withdrawal);
+    if (!Number.isFinite(deadWithdrawal) || deadWithdrawal < 0) deadWithdrawal = 0;
     return {
       hp: 0,
       hpAt: hpAt,
-      withdrawalAt: mind.at,
-      withdrawalTenths: 1000,
-      craving: mind.craving,
-      cravingAt: mind.cravingAt,
-      mood: mind.mood,
-      drunk: mind.drunk,
-      drunkAt: mind.drunkAt,
+      withdrawalAt: stampOf(row && row.withdrawal_at, now),
+      withdrawalTenths: Math.max(0, Math.min(1000, Math.round(deadWithdrawal))),
+      craving: clampCraving(row && row.craving),
+      cravingAt: stampOf(row && row.craving_at, now),
+      mood: clampMood(row && row.mood),
+      drunk: clampDrunk(row && row.drunk),
+      drunkAt: drunkClockAt(row, now),
       dead: true,
       deathFee: fee,
       seenAt: Number(row && row.seen_at) || now,
@@ -794,8 +834,7 @@ function applyDeath(settled, now) {
   }
   settled.vitals.hp = 0;
   settled.vitals.dead = true;
-  settled.vitals.withdrawalTenths = 1000;
-  settled.vitals.craving = 0;
+  if (settled.vitals.craving >= 1000) settled.vitals.craving = 900;
   settled.vitals.cravingAt = now;
   settled.vitals.drunk = 0;
   settled.vitals.drunkAt = now;
@@ -841,10 +880,11 @@ function settlePlayer(row, now) {
     settled = { power: settleEnergyAfterDrunk(startEnergy, row && row.energy_at, now, drunkStart, drunkClock, drunkNow.drunk), work: null, money: money, workEnergy: 0, finished: false };
   } else {
     var workPower = settleWorkPower(startEnergy, work.started, Math.min(now, work.endAt), work.spent, drunkStart, drunkClock, drunkLevelAt(drunkStart, drunkClock, Math.min(now, work.endAt)));
+    if (workPower.energy < 0) workPower.energy = 0;
     if (!work.done) {
       settled = { power: workPower, work: work, money: money, workEnergy: startEnergy, finished: false };
     } else {
-      settled = { power: settleEnergyAfterDrunk(workPower.energy, work.endAt, now, drunkStart, drunkClock, drunkNow.drunk), work: null, money: money + work.earned, workEnergy: 0, finished: true };
+      settled = { power: settleEnergyAfterDrunk(workPower.energy, work.endAt, now, drunkStart, drunkClock, drunkNow.drunk), work: null, money: money + work.earned, workEnergy: 0, finished: true, workDrunk: !!work.drunkStop };
     }
   }
   settled.vitals = settleVitals(row, now, settled.power.energy);
@@ -885,7 +925,8 @@ function playerView(user, location, spot, settled) {
     opened: settled.opened || {},
     drinkLog: settled.drinkLog || [],
     dead: !!vitals.dead,
-    deathFee: vitals.deathFee || 0
+    deathFee: vitals.deathFee || 0,
+    workDrunk: !!settled.workDrunk
   };
 }
 
@@ -1051,7 +1092,6 @@ async function respawnPlayer(env, user) {
   settled.vitals.hpAt = now;
   settled.vitals.withdrawalAt = now;
   settled.vitals.withdrawalTenths = RESPAWN_WITHDRAWAL;
-  settled.vitals.craving = 0;
   settled.vitals.cravingAt = now;
   settled.vitals.drunk = 0;
   settled.vitals.drunkAt = now;
@@ -1231,6 +1271,15 @@ async function drinkItem(env, user, itemId, ml, fromOpen) {
     settled.power = { energy: energy, energyAt: energy < 0 || energy >= ENERGY_MAX ? now : settled.power.energyAt };
   }
   if (energy < 0 || settled.vitals.drunk >= HP_REGEN_BLOCK_TENTHS) settled.vitals.hpAt = now;
+  if (settled.work && (energy <= 0 || drunkDegree(settled.vitals.drunk) >= FACTORY_DRUNK_BLOCK)) {
+    settled.money += settled.work.earned;
+    settled.power = { energy: Math.max(0, energy), energyAt: now };
+    settled.workDrunk = drunkDegree(settled.vitals.drunk) >= FACTORY_DRUNK_BLOCK;
+    settled.work = null;
+    settled.workEnergy = 0;
+    settled.workMood = 0;
+    settled.finished = true;
+  }
   if (fromOpen) {
     settled.opened[itemId].ml -= ml;
     if (settled.opened[itemId].ml <= 0) delete settled.opened[itemId];
