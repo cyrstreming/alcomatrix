@@ -37,5 +37,6 @@ CREATE TABLE IF NOT EXISTS players (
   opened TEXT NOT NULL DEFAULT '{}',
   work_mood INTEGER NOT NULL DEFAULT 0,
   drink_log TEXT NOT NULL DEFAULT '[]',
+  smoke_log TEXT NOT NULL DEFAULT '[]',
   updated_at INTEGER NOT NULL
 );

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#05060a">
   <title>AlcoMatrix</title>
-  <link rel="stylesheet" href="styles.css?v=68">
+  <link rel="stylesheet" href="styles.css?v=71">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     /* Тема до первой отрисовки, чтобы фон не мигал. Светлая тема пока закрыта. */
@@ -145,18 +145,13 @@
       <section class="screen screen-inventory" id="inventoryScreen" hidden>
         <h1>Инвентарь</h1>
         <div class="sort-row">
-          <label>Тип
-            <select id="invTypeSort">
-              <option value="">Все</option>
-            </select>
-          </label>
           <label>Редкость
             <select id="invRaritySort">
               <option value="">Все</option>
             </select>
           </label>
         </div>
-        <div class="inv-grid" id="invGrid"></div>
+        <div class="inv-sections" id="invGrid"></div>
         <p class="inv-empty" id="invEmpty" hidden>Инвентарь пуст</p>
       </section>
       <section class="screen screen-settings" id="settingsScreen" hidden>
@@ -439,18 +434,13 @@
         </button>
       </div>
       <div class="sort-row">
-        <label>Тип
-          <select id="shopTypeSort">
-            <option value="">Все</option>
-          </select>
-        </label>
         <label>Редкость
           <select id="shopRaritySort">
             <option value="">Все</option>
           </select>
         </label>
       </div>
-      <div class="inv-grid" id="shopGrid"></div>
+      <div class="shop-sections" id="shopGrid"></div>
     </div>
   </div>
 
@@ -596,6 +586,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=71"></script>
+  <script src="app.js?v=74"></script>
 </body>
 </html>

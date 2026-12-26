@@ -47,6 +47,7 @@ const FACTORY_MOOD = 20;
 const PURE_WITHDRAWAL_ML = 200;
 const HP_DRAIN_CAP_MS = 1000;
 const DRINK_HOUR_ML = 4000;
+const SMOKE_HOUR_LIMIT = 2;
 const DRUNK_DECAY_MINUTES = 3;
 const VENUES = {
   "Старый город": [
@@ -103,7 +104,11 @@ const ITEMS = {
   "troitskoe-wheat": { name: "Троицкое Пшеничное 0.9л", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -2, moodMl: 100, energy: -1, energyMl: 100, prices: { "Декантер": 1000, "Закуток": 500, "Штопор": 600 } },
   "troitskoe-gold": { name: "Троицкое золотое 0.9л", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 1000, "Закуток": 500, "Штопор": 600 } },
   "troitskoe-porter": { name: "Троицкое Портер 0.9л", type: "Пиво", rarity: "обычный", ml: 900, abv: 6.5, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 1100, "Закуток": 700, "Штопор": 700 } },
-  "enterosorb": { name: "Энтеросорб", type: "Лекарство", rarity: "очень хороший", whole: true, medicine: true, drunkReduce: 250, prices: { "Больница": 11900 } }
+  "enterosorb": { name: "Энтеросорб", type: "Лекарство", rarity: "очень хороший", whole: true, medicine: true, drunkReduce: 250, prices: { "Больница": 11900 } },
+  "stolichnye": { name: "Столичные", type: "Сигареты", rarity: "обычный", ml: 20, smoke: true, mood: 1, prices: { "У Дома": 1500, "Квартал": 1200, "На берегу": 1400, "Матрица": 1400 } },
+  "captain": { name: "Captain", type: "Сигареты", rarity: "средний", ml: 20, smoke: true, mood: 2, prices: { "У Дома": 2700, "Квартал": 2500, "На берегу": 2600, "Матрица": 2700 } },
+  "mallard": { name: "Mallard", type: "Сигареты", rarity: "хороший", ml: 20, smoke: true, mood: 3, prices: { "У Дома": 4500, "Квартал": 4000, "На берегу": 4600, "Матрица": 4700 } },
+  "keen": { name: "Keen", type: "Сигареты", rarity: "очень хороший", ml: 20, smoke: true, mood: 5, prices: { "У Дома": 6700, "Квартал": 6400, "На берегу": 7000, "Матрица": 7100 } }
 };
 const encoder = new TextEncoder();
 var migrated = false;
@@ -215,6 +220,7 @@ async function migrate(env) {
     ["open_price", "INTEGER NOT NULL DEFAULT 0"],
     ["work_mood", "INTEGER NOT NULL DEFAULT 0"],
     ["drink_log", "TEXT NOT NULL DEFAULT '[]'"],
+    ["smoke_log", "TEXT NOT NULL DEFAULT '[]'"],
     ["drunk_at", "INTEGER NOT NULL DEFAULT 0"],
     ["opened", "TEXT NOT NULL DEFAULT '{}'"]
   ];
@@ -265,6 +271,19 @@ function drinkLogMl(log) {
   var sum = 0;
   for (var i = 0; i < log.length; i++) sum += log[i].ml;
   return sum;
+}
+
+function pruneSmokeLog(raw, now) {
+  var list = [];
+  try { list = JSON.parse(raw || "[]") || []; } catch (error) { list = []; }
+  if (!Array.isArray(list)) list = [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var at = Number(list[i] && list[i].t);
+    if (!Number.isFinite(at) || now - at >= HOUR_MS) continue;
+    out.push({ t: at });
+  }
+  return out;
 }
 
 function parseOpened(raw, row) {
@@ -892,6 +911,7 @@ function settlePlayer(row, now) {
   settled.inv = parseInv(row && row.inventory);
   settled.opened = parseOpened(row && row.opened, row);
   settled.drinkLog = pruneDrinkLog(row && row.drink_log, now);
+  settled.smokeLog = pruneSmokeLog(row && row.smoke_log, now);
   return applyDeath(settled, now);
 }
 
@@ -924,6 +944,7 @@ function playerView(user, location, spot, settled) {
     inventory: settled.inv,
     opened: settled.opened || {},
     drinkLog: settled.drinkLog || [],
+    smokeLog: settled.smokeLog || [],
     dead: !!vitals.dead,
     deathFee: vitals.deathFee || 0,
     workDrunk: !!settled.workDrunk
@@ -939,7 +960,7 @@ async function ensurePlayer(env, user, now) {
 
 async function readRow(env, user) {
   return env.DB.prepare(
-    "SELECT display_name, location, spot, energy, energy_at, money, work_hours, work_started, hp, hp_at, withdrawal_at, seen_at, in_app, dead, death_fee, withdrawal, craving, craving_at, mood, drunk, drunk_at, inventory, open_id, open_ml, open_price, opened, work_mood, drink_log FROM players WHERE telegram_id = ?"
+    "SELECT display_name, location, spot, energy, energy_at, money, work_hours, work_started, hp, hp_at, withdrawal_at, seen_at, in_app, dead, death_fee, withdrawal, craving, craving_at, mood, drunk, drunk_at, inventory, open_id, open_ml, open_price, opened, work_mood, drink_log, smoke_log FROM players WHERE telegram_id = ?"
   ).bind(user.id).first();
 }
 
@@ -948,12 +969,12 @@ async function writePlayer(env, user, location, spot, settled, now, workHours, w
   var energyAt = storedEnergy == null ? settled.power.energyAt : (workStarted || now);
   var vitals = settled.vitals;
   await env.DB.prepare(
-    "UPDATE players SET display_name = ?, location = ?, spot = ?, energy = ?, energy_at = ?, money = ?, work_hours = ?, work_started = ?, hp = ?, hp_at = ?, withdrawal_at = ?, seen_at = ?, in_app = ?, dead = ?, death_fee = ?, withdrawal = ?, craving = ?, craving_at = ?, mood = ?, drunk = ?, drunk_at = ?, inventory = ?, open_id = ?, open_ml = ?, open_price = ?, opened = ?, work_mood = ?, drink_log = ?, updated_at = ? WHERE telegram_id = ?"
+    "UPDATE players SET display_name = ?, location = ?, spot = ?, energy = ?, energy_at = ?, money = ?, work_hours = ?, work_started = ?, hp = ?, hp_at = ?, withdrawal_at = ?, seen_at = ?, in_app = ?, dead = ?, death_fee = ?, withdrawal = ?, craving = ?, craving_at = ?, mood = ?, drunk = ?, drunk_at = ?, inventory = ?, open_id = ?, open_ml = ?, open_price = ?, opened = ?, work_mood = ?, drink_log = ?, smoke_log = ?, updated_at = ? WHERE telegram_id = ?"
   ).bind(
     user.name, location, spot || "", energy, energyAt, settled.money, workHours || 0, workStarted || 0,
     vitals.hp, vitals.hpAt, vitals.withdrawalAt, vitals.seenAt || now, vitals.inApp ? 1 : 0, vitals.dead ? 1 : 0, vitals.deathFee || 0,
     vitals.withdrawalTenths, vitals.craving || 0, vitals.cravingAt || now, vitals.mood, vitals.drunk, vitals.drunkAt || now, JSON.stringify(settled.inv || {}), "", 0, 0, JSON.stringify(settled.opened || {}),
-    settled.workMood || 0, JSON.stringify(settled.drinkLog || []), now, user.id
+    settled.workMood || 0, JSON.stringify(settled.drinkLog || []), JSON.stringify(settled.smokeLog || []), now, user.id
   ).run();
 }
 
@@ -1226,9 +1247,39 @@ async function useMedicine(env, user, itemId) {
   return playerView(user, location, spot, settled);
 }
 
+async function smokeItem(env, user, itemId, fromOpen) {
+  var item = itemOf(itemId);
+  if (!item || !item.smoke) return { error: "item" };
+  var now = Date.now();
+  await ensurePlayer(env, user, now);
+  var row = await readRow(env, user);
+  var location = row && PLACES.indexOf(row.location) >= 0 ? row.location : HOME_PLACE;
+  var spot = row && venueInfo(location, row.spot) ? row.spot : "";
+  var settled = await settleOpenShift(env, user, row, location, spot, now);
+  if (blockedByDeath(settled)) return { error: "dead" };
+  settled.smokeLog = pruneSmokeLog(JSON.stringify(settled.smokeLog || []), now);
+  if (settled.smokeLog.length >= SMOKE_HOUR_LIMIT) return { error: "limit" };
+  if (fromOpen) {
+    if (!settled.opened[itemId] || settled.opened[itemId].ml <= 0) return { error: "item" };
+    settled.opened[itemId].ml -= 1;
+    if (settled.opened[itemId].ml <= 0) delete settled.opened[itemId];
+  } else {
+    if (settled.opened[itemId] && settled.opened[itemId].ml > 0) return { error: "opened" };
+    if (!settled.inv[itemId] || settled.inv[itemId].n < 1) return { error: "item" };
+    var pack = settled.inv[itemId];
+    pack.n -= 1;
+    if (pack.n <= 0) delete settled.inv[itemId];
+    if (item.ml > 1) settled.opened[itemId] = { ml: item.ml - 1, price: pack.price };
+  }
+  settled.smokeLog.push({ t: now });
+  settled.vitals.mood = clampMood(settled.vitals.mood + item.mood * 10);
+  await writePlayer(env, user, location, spot, settled, now, settled.work ? settled.work.hours : 0, settled.work ? settled.work.started : 0, settled.work ? settled.workEnergy : null);
+  return playerView(user, location, spot, settled);
+}
+
 async function drinkItem(env, user, itemId, ml, fromOpen) {
   var item = itemOf(itemId);
-  if (!item || item.medicine) return { error: "item" };
+  if (!item || item.medicine || item.smoke) return { error: "item" };
   ml = Number(ml);
   var now = Date.now();
   await ensurePlayer(env, user, now);
@@ -1347,6 +1398,11 @@ export default {
         var bought = await buyItem(env, user, body.buy);
         if (!bought || bought.error) return json({ error: (bought && bought.error) || "buy" }, 400);
         return json(bought);
+      }
+      if (body && body.smoke) {
+        var smoked = await smokeItem(env, user, body.smoke, !!body.open);
+        if (!smoked || smoked.error) return json({ error: (smoked && smoked.error) || "smoke" }, 400);
+        return json(smoked);
       }
       if (body && body.drink) {
         var drank = await drinkItem(env, user, body.drink, body.ml, !!body.open);

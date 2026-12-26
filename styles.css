@@ -694,10 +694,30 @@ html.theme-dark .city-map-dark { display: block; }
   bottom: 4px;
 }
 
-#invGrid,
-#shopGrid,
+.inv-section .inv-grid,
+.shop-section .inv-grid,
 #hospitalGrid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#shopModal .sort-row,
+#inventoryScreen .sort-row {
+  grid-template-columns: 1fr;
+}
+
+.shop-sections,
+.inv-sections {
+  display: grid;
+  gap: 16px;
+}
+
+.shop-section h3,
+.inv-section h2 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
 }
 
 #hospitalPharmacyTitle { margin-top: 16px; }
@@ -735,6 +755,24 @@ html.theme-dark .city-map-dark { display: block; }
 
 .modal-shop,
 .modal-item { width: min(520px, 100%); }
+
+.modal.modal-shop {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-shop .modal-head,
+.modal-shop .sort-row {
+  flex: 0 0 auto;
+}
+
+.modal-shop .shop-sections {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 
 .item-prize {
   display: grid;
@@ -1767,14 +1805,18 @@ html.needs-telegram .app { pointer-events: none; }
     margin-right: auto;
   }
 
-  #invGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .inv-section .inv-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+  #inventoryScreen .sort-row { grid-template-columns: minmax(180px, 240px); }
 
   .modal { width: min(520px, 100%); }
   .modal-shop,
   .modal-item { width: min(600px, 100%); }
 
-  #shopGrid,
+  .shop-section .inv-grid,
   #hospitalGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+  #shopModal .sort-row { grid-template-columns: minmax(180px, 240px); }
 }
 
 @media (min-width: 1100px) {
@@ -1854,10 +1896,10 @@ html.needs-telegram .app { pointer-events: none; }
     height: 40px;
   }
 
-  #invGrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .inv-section .inv-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 
   .modal-shop { width: min(680px, 100%); }
-  #shopGrid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .shop-section .inv-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 
 @media (hover: hover) and (pointer: fine) {

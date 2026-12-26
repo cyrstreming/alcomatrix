@@ -39,6 +39,7 @@
   var PURE_WITHDRAWAL_ML = 200;
   var HP_DRAIN_CAP_MS = 1000;
   var DRINK_HOUR_ML = 4000;
+  var SMOKE_HOUR_LIMIT = 2;
   var DRUNK_DECAY_MINUTES = 3;
   var SHOPS = {
     "Южный район": { alco: "Декантер", food: "На берегу" },
@@ -72,7 +73,11 @@
     "troitskoe-wheat": { name: "Троицкое Пшеничное 0.9л", file: "Троицкое Пшеничное 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -2, moodMl: 100, energy: -1, energyMl: 100, prices: { "Декантер": 10, "Закуток": 5, "Штопор": 6 } },
     "troitskoe-gold": { name: "Троицкое золотое 0.9л", file: "Троицкое золотое 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 4.8, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 10, "Закуток": 5, "Штопор": 6 } },
     "troitskoe-porter": { name: "Троицкое Портер 0.9л", file: "Троицкое Портер 0.9л.png", type: "Пиво", rarity: "обычный", ml: 900, abv: 6.5, mood: -1, moodMl: 100, energy: -2, energyMl: 100, prices: { "Декантер": 11, "Закуток": 7, "Штопор": 7 } },
-    "enterosorb": { name: "Энтеросорб", file: "Энтеросорб.png", type: "Лекарство", rarity: "очень хороший", size: "225г", whole: true, medicine: true, drunkReduce: 25, prices: { "Больница": 119 } }
+    "enterosorb": { name: "Энтеросорб", file: "Энтеросорб.png", type: "Лекарство", rarity: "очень хороший", size: "225г", whole: true, medicine: true, drunkReduce: 25, prices: { "Больница": 119 } },
+    "stolichnye": { name: "Столичные", file: "Столичные.png", type: "Сигареты", rarity: "обычный", ml: 20, smoke: true, mood: 1, prices: { "У Дома": 15, "Квартал": 12, "На берегу": 14, "Матрица": 14 } },
+    "captain": { name: "Captain", file: "Captain.png", type: "Сигареты", rarity: "средний", ml: 20, smoke: true, mood: 2, prices: { "У Дома": 27, "Квартал": 25, "На берегу": 26, "Матрица": 27 } },
+    "mallard": { name: "Mallard", file: "Mallard.png", type: "Сигареты", rarity: "хороший", ml: 20, smoke: true, mood: 3, prices: { "У Дома": 45, "Квартал": 40, "На берегу": 46, "Матрица": 47 } },
+    "keen": { name: "Keen", file: "Keen.png", type: "Сигареты", rarity: "очень хороший", ml: 20, smoke: true, mood: 5, prices: { "У Дома": 67, "Квартал": 64, "На берегу": 70, "Матрица": 71 } }
   };
   var epochMs = null;
   var skewMs = 0;
@@ -100,6 +105,7 @@
     openPrice: 0,
     workMood: 0,
     drinkLog: [],
+    smokeLog: [],
     location: HOME_PLACE,
     spot: "",
     workHours: 0,
@@ -224,12 +230,10 @@
   var inventoryScreen = document.querySelector("#inventoryScreen");
   var invGrid = document.querySelector("#invGrid");
   var invEmpty = document.querySelector("#invEmpty");
-  var invTypeSort = document.querySelector("#invTypeSort");
   var invRaritySort = document.querySelector("#invRaritySort");
   var shopOverlay = document.querySelector("#shopModal");
   var shopTitleEl = document.querySelector("#shopTitle");
   var shopGrid = document.querySelector("#shopGrid");
-  var shopTypeSort = document.querySelector("#shopTypeSort");
   var shopRaritySort = document.querySelector("#shopRaritySort");
   var closeShop = document.querySelector("#closeShop");
   var itemOverlay = document.querySelector("#itemModal");
@@ -1706,7 +1710,7 @@
     var saved = {
       location: HOME_PLACE, spot: "", energy: 100, energyAt: now, money: 0, workHours: 0, workStarted: 0, workEnergy: 0,
       hp: 100, hpAt: now, withdrawalAt: now, withdrawal: 0, cravingTenths: 0, cravingAt: now, moodTenths: 0, drunkTenths: 0, drunkAt: now,
-      inventory: {}, opened: {}, openId: "", openMl: 0, openPrice: 0, workMood: 0, drinkLog: [],
+      inventory: {}, opened: {}, openId: "", openMl: 0, openPrice: 0, workMood: 0, drinkLog: [], smokeLog: [],
       dead: false, deathFee: 0, seenAt: now, inApp: false
     };
     try {
@@ -1739,6 +1743,7 @@
         saved.opened = readOpened(data);
         if (Number.isFinite(Number(data.workMood))) saved.workMood = Number(data.workMood);
         if (Array.isArray(data.drinkLog)) saved.drinkLog = data.drinkLog;
+        if (Array.isArray(data.smokeLog)) saved.smokeLog = data.smokeLog;
         if (data.dead) saved.dead = true;
         if (Number.isFinite(Number(data.deathFee))) saved.deathFee = Number(data.deathFee);
         if (Number.isFinite(Number(data.seenAt))) saved.seenAt = Number(data.seenAt);
@@ -1780,6 +1785,7 @@
         opened: state.opened,
         workMood: state.workMood,
         drinkLog: pruneDrinkLog(nowMs()),
+        smokeLog: pruneSmokeLog(nowMs()),
         dead: state.dead,
         deathFee: state.deathFee,
         seenAt: state.seenAt,
@@ -1818,6 +1824,7 @@
     state.inventory = data.inventory && typeof data.inventory === "object" ? data.inventory : {};
     state.opened = readOpened(data);
     state.drinkLog = Array.isArray(data.drinkLog) ? data.drinkLog : [];
+    state.smokeLog = Array.isArray(data.smokeLog) ? data.smokeLog : [];
     state.dead = !!data.dead;
     state.deathFee = Number(data.deathFee) || 0;
     state.seenAt = nowMs();
@@ -2600,7 +2607,9 @@
     return RARITY_META[item.rarity] || RARITY_META["обычный"];
   }
 
-  function volumeText(ml) {
+  function volumeText(item) {
+    if (item && item.smoke) return item.ml + " шт";
+    var ml = item && item.ml != null ? item.ml : item;
     if (ml > 1000) return (ml / 1000).toFixed(2) + "л";
     if (ml === 1000) return "1л";
     if (ml === 500) return "0.5л";
@@ -2610,7 +2619,8 @@
     return ml + "мл";
   }
 
-  function leftText(ml) {
+  function leftText(item, ml) {
+    if (item && item.smoke) return ml + " шт";
     if (ml > 1000) return (ml / 1000).toFixed(2) + "л";
     return ml + "мл";
   }
@@ -2667,7 +2677,7 @@
     button.appendChild(img);
     var vol = document.createElement("span");
     vol.className = "inv-vol";
-    vol.textContent = extra.open ? leftText(extra.ml) : (item.size || volumeText(item.ml));
+    vol.textContent = extra.open ? leftText(item, extra.ml) : (item.size || volumeText(item));
     button.appendChild(vol);
     if (extra.shop || extra.inv) {
       button.classList.add("is-shop");
@@ -2732,20 +2742,6 @@
     return ids;
   }
 
-  function ownedTypes() {
-    var seen = {};
-    var list = [];
-    var ids = ownedIds();
-    for (var i = 0; i < ids.length; i++) {
-      var type = ITEMS[ids[i]].type;
-      if (!seen[type]) {
-        seen[type] = true;
-        list.push(type);
-      }
-    }
-    return list;
-  }
-
   function ownedRarities() {
     var seen = {};
     var ids = ownedIds();
@@ -2775,6 +2771,23 @@
     return sum;
   }
 
+  function pruneSmokeLog(now) {
+    var list = Array.isArray(state.smokeLog) ? state.smokeLog : [];
+    var out = [];
+    var hourMs = 60 * 60 * MINUTE_MS;
+    for (var i = 0; i < list.length; i++) {
+      var at = Number(list[i] && list[i].t);
+      if (!Number.isFinite(at) || now - at >= hourMs) continue;
+      out.push({ t: at });
+    }
+    state.smokeLog = out;
+    return out;
+  }
+
+  function smokeLogCount() {
+    return pruneSmokeLog(nowMs()).length;
+  }
+
   function inventoryPrice(id, open) {
     if (open) return Math.max(0, Number(state.opened[id] && state.opened[id].price) || 0);
     var pack = state.inventory[id];
@@ -2782,41 +2795,60 @@
   }
 
   function paintInventory() {
-    fillSort(invTypeSort, ownedTypes());
     fillSort(invRaritySort, ownedRarities());
-    invGrid.textContent = "";
-    var tiles = [];
+    var groups = {};
+    var shown = 0;
     for (var openId in state.opened) {
       if (!ITEMS[openId] || openMlOf(openId) <= 0) continue;
-      if (!matchesSort(ITEMS[openId], invTypeSort.value, invRaritySort.value)) continue;
-      tiles.push({ id: openId, open: true, price: inventoryPrice(openId, true) });
+      if (!matchesSort(ITEMS[openId], "", invRaritySort.value)) continue;
+      if (!groups[ITEMS[openId].type]) groups[ITEMS[openId].type] = [];
+      groups[ITEMS[openId].type].push({ id: openId, open: true, price: inventoryPrice(openId, true) });
+      shown += 1;
     }
     for (var id in ITEMS) {
       var pack = state.inventory[id];
       if (!pack || !pack.n) continue;
-      if (!matchesSort(ITEMS[id], invTypeSort.value, invRaritySort.value)) continue;
-      tiles.push({ id: id, open: false, count: pack.n, price: inventoryPrice(id, false) });
+      if (!matchesSort(ITEMS[id], "", invRaritySort.value)) continue;
+      if (!groups[ITEMS[id].type]) groups[ITEMS[id].type] = [];
+      groups[ITEMS[id].type].push({ id: id, open: false, count: pack.n, price: inventoryPrice(id, false) });
+      shown += 1;
     }
-    tiles.sort(function (a, b) {
-      var rank = rarityOf(ITEMS[a.id]).rank - rarityOf(ITEMS[b.id]).rank;
-      if (rank) return rank;
-      if (b.price !== a.price) return b.price - a.price;
-      if (a.open !== b.open) return a.open ? -1 : 1;
-      return a.id < b.id ? -1 : 1;
-    });
-    for (var i = 0; i < tiles.length; i++) {
-      var tile = tiles[i];
-      invGrid.appendChild(paintTile(ITEMS[tile.id], {
-        inv: true,
-        open: tile.open,
-        ml: tile.open ? openMlOf(tile.id) : ITEMS[tile.id].ml,
-        count: tile.open ? 0 : tile.count,
-        onClick: (function (itemId, opened) {
-          return function () { openItem({ id: itemId, open: opened, shop: false }); };
-        })(tile.id, tile.open)
-      }));
+    invGrid.textContent = "";
+    var order = itemTypes();
+    for (var t = 0; t < order.length; t++) {
+      var type = order[t];
+      var tiles = groups[type];
+      if (!tiles || !tiles.length) continue;
+      tiles.sort(function (a, b) {
+        var rank = rarityOf(ITEMS[a.id]).rank - rarityOf(ITEMS[b.id]).rank;
+        if (rank) return rank;
+        if (b.price !== a.price) return b.price - a.price;
+        if (a.open !== b.open) return a.open ? -1 : 1;
+        return a.id < b.id ? -1 : 1;
+      });
+      var section = document.createElement("section");
+      section.className = "inv-section";
+      var heading = document.createElement("h2");
+      heading.textContent = type;
+      var grid = document.createElement("div");
+      grid.className = "inv-grid";
+      for (var i = 0; i < tiles.length; i++) {
+        var tile = tiles[i];
+        grid.appendChild(paintTile(ITEMS[tile.id], {
+          inv: true,
+          open: tile.open,
+          ml: tile.open ? openMlOf(tile.id) : ITEMS[tile.id].ml,
+          count: tile.open ? 0 : tile.count,
+          onClick: (function (itemId, opened) {
+            return function () { openItem({ id: itemId, open: opened, shop: false }); };
+          })(tile.id, tile.open)
+        }));
+      }
+      section.appendChild(heading);
+      section.appendChild(grid);
+      invGrid.appendChild(section);
     }
-    invEmpty.hidden = tiles.length > 0;
+    invEmpty.hidden = shown > 0;
   }
 
   function shopStock() {
@@ -2825,19 +2857,6 @@
     if (!name) return list;
     for (var id in ITEMS) {
       if (ITEMS[id].prices[name] != null) list.push(id);
-    }
-    return list;
-  }
-
-  function shopTypes(stock) {
-    var seen = {};
-    var list = [];
-    for (var i = 0; i < stock.length; i++) {
-      var type = ITEMS[stock[i]].type;
-      if (!seen[type]) {
-        seen[type] = true;
-        list.push(type);
-      }
     }
     return list;
   }
@@ -2851,25 +2870,44 @@
   function paintShop() {
     var stock = shopStock();
     var name = shopTitle(state.location, state.spot);
-    stock.sort(function (a, b) {
-      var rank = rarityOf(ITEMS[a]).rank - rarityOf(ITEMS[b]).rank;
-      if (rank) return rank;
-      return ITEMS[b].prices[name] - ITEMS[a].prices[name];
-    });
-    fillSort(shopTypeSort, shopTypes(stock));
+    var groups = {};
     fillSort(shopRaritySort, shopRarities(stock));
-    shopGrid.textContent = "";
     for (var i = 0; i < stock.length; i++) {
       var id = stock[i];
       var item = ITEMS[id];
-      if (!matchesSort(item, shopTypeSort.value, shopRaritySort.value)) continue;
-      shopGrid.appendChild(paintTile(item, {
-        shop: true,
-        price: item.prices[name],
-        onClick: (function (itemId) {
-          return function () { openItem({ id: itemId, open: false, shop: true }); };
-        })(id)
-      }));
+      if (!matchesSort(item, "", shopRaritySort.value)) continue;
+      if (!groups[item.type]) groups[item.type] = [];
+      groups[item.type].push(id);
+    }
+    shopGrid.textContent = "";
+    var order = itemTypes();
+    for (var t = 0; t < order.length; t++) {
+      var type = order[t];
+      var ids = groups[type];
+      if (!ids || !ids.length) continue;
+      ids.sort(function (a, b) {
+        var rank = rarityOf(ITEMS[a]).rank - rarityOf(ITEMS[b]).rank;
+        if (rank) return rank;
+        return ITEMS[b].prices[name] - ITEMS[a].prices[name];
+      });
+      var section = document.createElement("section");
+      section.className = "shop-section";
+      var heading = document.createElement("h3");
+      heading.textContent = type;
+      var grid = document.createElement("div");
+      grid.className = "inv-grid";
+      for (var j = 0; j < ids.length; j++) {
+        grid.appendChild(paintTile(ITEMS[ids[j]], {
+          shop: true,
+          price: ITEMS[ids[j]].prices[name],
+          onClick: (function (itemId) {
+            return function () { openItem({ id: itemId, open: false, shop: true }); };
+          })(ids[j])
+        }));
+      }
+      section.appendChild(heading);
+      section.appendChild(grid);
+      shopGrid.appendChild(section);
     }
   }
 
@@ -2904,6 +2942,7 @@
 
   function effectLines(item, ml) {
     if (item.medicine) return [{ label: "Опьянение", value: -item.drunkReduce, digits: 0, suffix: "%", kind: "drunk" }];
+    if (item.smoke) return [{ label: "Настроение", value: item.mood, digits: 0, suffix: "%", kind: "mood" }];
     var effect = drinkEffects(item, ml);
     var lines = [];
     if (item.abv) lines.push({ label: "Ломка", value: -effect.withdrawal, digits: 1, suffix: "%", kind: "withdrawal" });
@@ -2929,11 +2968,14 @@
     var showAbv = Number(item.abv) > 0;
     itemAbv.hidden = !showAbv;
     if (showAbv) itemAbv.textContent = "Градус: " + String(item.abv).replace(/\.0$/, "") + "%";
-    itemLeft.hidden = itemView.shop;
-    if (!itemView.shop) itemLeft.textContent = item.size || leftText(left);
+    itemLeft.hidden = itemView.shop && !item.smoke;
+    if (!itemLeft.hidden) {
+      if (item.smoke) itemLeft.textContent = itemView.shop || !itemView.open ? "Сигарет в пачке: " + item.ml : "Осталось: " + left;
+      else itemLeft.textContent = item.size || leftText(item, left);
+    }
     itemPrice.hidden = !itemView.shop;
     if (itemView.shop) itemPrice.textContent = "Цена: " + item.prices[saleTitle(state.location, state.spot)] + "$";
-    var whole = !!item.whole || itemView.shop || !!item.medicine;
+    var whole = !!item.whole || itemView.shop || !!item.medicine || !!item.smoke;
     itemDrink.hidden = whole || itemView.shop;
     if (!whole && !itemView.shop) {
       var max = Math.max(50, Math.floor(left / 50) * 50);
@@ -2963,7 +3005,7 @@
       li.appendChild(value);
       itemEffects.appendChild(li);
     }
-    itemAction.textContent = itemView.shop ? "Купить" : (item.medicine ? "Принять" : "Выпить");
+    itemAction.textContent = itemView.shop ? "Купить" : (item.medicine ? "Принять" : (item.smoke ? "Скурить" : "Выпить"));
     var medicineBlocked = !itemView.shop && !!item.medicine && drunkDegree(settledVitals().drunkTenths) < 2;
     itemAction.classList.toggle("is-idle", medicineBlocked);
     itemAction.disabled = medicineBlocked;
@@ -3050,6 +3092,34 @@
     paintInventory();
   }
 
+  function applyLocalSmoke(itemId, fromOpen) {
+    var item = ITEMS[itemId];
+    if (!item || !item.smoke) return false;
+    if (smokeLogCount() >= SMOKE_HOUR_LIMIT) return false;
+    commitVitals();
+    state.moodTenths = clampMood(state.moodTenths + Math.round(item.mood * 10));
+    if (fromOpen) {
+      var packOpen = state.opened[itemId];
+      if (!packOpen || packOpen.ml < 1) return false;
+      packOpen.ml -= 1;
+      if (packOpen.ml <= 0) delete state.opened[itemId];
+    } else {
+      if (openMlOf(itemId) > 0) return false;
+      var pack = state.inventory[itemId];
+      if (!pack || pack.n < 1) return false;
+      pack.n -= 1;
+      var price = pack.price || 0;
+      if (pack.n <= 0) delete state.inventory[itemId];
+      if (item.ml > 1) state.opened[itemId] = { ml: item.ml - 1, price: price };
+    }
+    state.smokeLog = pruneSmokeLog(nowMs());
+    state.smokeLog.push({ t: nowMs() });
+    saveTestState();
+    render();
+    paintInventory();
+    return true;
+  }
+
   function applyLocalMedicine(itemId) {
     var item = ITEMS[itemId];
     var pack = state.inventory[itemId];
@@ -3101,6 +3171,33 @@
       postPlayer({ buy: itemView.id }).then(function (result) {
         if (result.ok) applyPlayer(result.data);
         finishBuy(result.ok, result.error);
+      });
+      return;
+    }
+    if (item.smoke) {
+      var finishSmoke = function (ok, error) {
+        if (!ok) {
+          itemStatus.textContent = error === "opened" ? "У вас уже есть открытая пачка." : error === "limit" ? "За игровой час можно скурить не больше 2 сигарет." : "Не удалось скурить.";
+          return;
+        }
+        closeItemModal(true);
+        paintInventory();
+      };
+      if (!itemView.open && openMlOf(itemView.id) > 0) {
+        finishSmoke(false, "opened");
+        return;
+      }
+      if (localTester()) {
+        if (smokeLogCount() >= SMOKE_HOUR_LIMIT) {
+          finishSmoke(false, "limit");
+          return;
+        }
+        finishSmoke(applyLocalSmoke(itemView.id, itemView.open), "item");
+        return;
+      }
+      postPlayer({ smoke: itemView.id, open: itemView.open }).then(function (result) {
+        if (result.ok) applyPlayer(result.data);
+        finishSmoke(result.ok, result.error);
       });
       return;
     }
@@ -3160,7 +3257,6 @@
     if (state.dead || (state.spot !== ALCO_SPOT && state.spot !== FOOD_SPOT)) return;
     shopToken += 1;
     shopTitleEl.textContent = "Магазин «" + shopTitle(state.location, state.spot) + "»";
-    shopTypeSort.value = "";
     shopRaritySort.value = "";
     paintShop();
     shopOverlay.hidden = false;
@@ -3255,9 +3351,7 @@
   drinkRange.addEventListener("input", function () { setDrinkMl(Number(drinkRange.value)); });
   drinkMinus.addEventListener("click", function () { setDrinkMl(drinkMl - (Number(drinkRange.step) || 50)); });
   drinkPlus.addEventListener("click", function () { setDrinkMl(drinkMl + (Number(drinkRange.step) || 50)); });
-  invTypeSort.addEventListener("change", paintInventory);
   invRaritySort.addEventListener("change", paintInventory);
-  shopTypeSort.addEventListener("change", paintShop);
   shopRaritySort.addEventListener("change", paintShop);
   characterButton.addEventListener("click", openStatus);
   if (cravingButton) cravingButton.addEventListener("click", openCravingModal);
@@ -3295,6 +3389,7 @@
     state.opened = readOpened(tester);
     state.workMood = tester.workMood || 0;
     state.drinkLog = Array.isArray(tester.drinkLog) ? tester.drinkLog : [];
+    state.smokeLog = Array.isArray(tester.smokeLog) ? tester.smokeLog : [];
     state.dead = tester.dead;
     state.deathFee = tester.deathFee;
     state.seenAt = tester.seenAt;
